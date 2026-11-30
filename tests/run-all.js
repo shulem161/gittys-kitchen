@@ -939,10 +939,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*88 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 88));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*89 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 89));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 88, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 89, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -953,7 +953,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /87/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /88/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1439,6 +1439,17 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         slot.querySelector('[data-shmk]').click(); await new Promise(z => setTimeout(z, 700)); const v = (slot.querySelector('.sh-link input') || {}).value || '';
         slot.remove(); FEAT.sainbox = kf[0]; FEAT.shareone = kf[1]; return v; });
       ok('the share panel has a “Make a link to send” button that makes the link at once, also for a recipe still waiting', /\?share=[a-z0-9]+#mysub-s-mk$/.test(r), r); }
+    // inboxshare: a waiting recipe opened from Search everywhere (its inbox page) has a Share button that opens the share panel
+    { const r = await A.evaluate(async () => { const kf = [FEAT.sainbox, FEAT.shareone, FEAT.inboxshare]; FEAT.sainbox = true; FEAT.shareone = true; FEAT.inboxshare = true;
+        await db.collection('submissions').doc('s-ibshare').set({c: 'Cakes', t: 'Share Me Cake', s: [], uid: me, byName: myName(), status: 'pending', stage: 'proof', created: Date.now()});
+        await new Promise(z => setTimeout(z, 900)); location.hash = 'sa-open-s-ibshare'; await new Promise(z => setTimeout(z, 600));
+        const b = document.querySelector('#app [data-share-sub="s-ibshare"]'); const out = {btn: !!b};
+        if (b) { b.click(); await new Promise(z => setTimeout(z, 300)); const slot = document.getElementById('share-slot'); out.mk = !!(slot && slot.querySelector('[data-shmk]')); if (slot) slot.remove(); }
+        FEAT.inboxshare = 'declined'; location.hash = ''; await new Promise(z => setTimeout(z, 200)); location.hash = 'sa-open-s-ibshare'; await new Promise(z => setTimeout(z, 600));
+        out.offBtn = !!document.querySelector('#app [data-share-sub="s-ibshare"]');
+        await db.collection('submissions').doc('s-ibshare').delete(); FEAT.sainbox = kf[0]; FEAT.shareone = kf[1]; FEAT.inboxshare = kf[2]; location.hash = ''; return out; });
+      ok('a waiting recipe opened from Search everywhere has a 🔗 Share button in its inbox, which opens the share panel with “Make a link to send”', r.btn && r.mk, JSON.stringify(r));
+      ok('…with the update off, no Share button there (as before)', !r.offBtn, JSON.stringify(r)); }
       ok('a waiting recipe opened from Search everywhere shows in its own inbox, alone, and “Show the whole inbox” shows the rest', r.hash === '#proof' && /Focus Plum Cake/.test(r.t) && !/Other Waiting Cake/.test(r.t) && /Back to the search/.test(r.t) && /Other Waiting Cake/.test(r.t2), {hash: r.hash}); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');

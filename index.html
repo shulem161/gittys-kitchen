@@ -1495,7 +1495,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "4.98";
+const WEB_VERSION = "4.99";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1550,6 +1550,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["inboxshare","4.99","2026-11-30","Share button in the inboxes","A recipe waiting in an inbox (including when you open it from Search everywhere) has a “🔗 Share” button next to its other buttons again. It opens the share panel, where you can pick members or “Make a link to send”.",false],
   ["sainbox","4.98","2026-11-30","Search everywhere opens a recipe in its own inbox","In Search everywhere, a recipe that's waiting, declined or in the Recycle bin opens in its own inbox page – the same way it looks there, with the same buttons you have in that inbox (Cleared, Edit, Decline, Move to…, Restore) – showing just that recipe. “Show the whole inbox” shows everything in it, and “← Back to the search” goes back. The share panel has a “🔗 Make a link to send” button right at the top (for any recipe that isn't public, also one still waiting): it makes the link at once, ready to copy or send to anyone – even someone without an account, who joins with it and sees only that recipe.",false],
   ["shareone","4.97","2026-11-29","Share one recipe with someone (read only)","On a recipe that isn't public – in an inbox, Private, Grandma's Hungarian Recipes, Not kosher or team only – there's “🔗 Share with someone (read only)” in the ⋮ menu; in Search everywhere it's on recipes still waiting too. Pick members by name or account number, and/or make a link for someone without an account: they ask to join with it and, once you let them in, their customer account can read that recipe. Admins share right away; when an employee shares, it goes to Needs admin approval first, and once approved, the employee gets the link on the recipe. Someone who joins from a link gets a link-only account: it shows only the recipes shared with them, and they can tap “Ask for a full account” – you get an alert, and in Members (“🔗 Link-only accounts”) you make them a customer or an employee. They get a notice and can read just that recipe, read only, under “Shared with you” on their home page and in My recipes. They can't change it unless you give them that inbox. Looking at the app as that person shows it the same way. The recipe says who it's shared with, and you can take anyone off.",false],
   ["photopubfix","4.96","2026-11-29","Photo marks fix themselves","From the weekly check-up: each dish photo is marked with whether its recipe is public (so customers only get photos of public recipes). Now those marks fix themselves: once each time an admin opens the app, every approved photo is checked against its recipe and any wrong mark is corrected, and moving a recipe into or out of Private, Grandma's Hungarian Recipes or Not kosher corrects its photos right away (when the person moving it may approve photos). Nothing looks different.",false],
@@ -2542,7 +2543,7 @@ function recipe(r){
       ${mayShareOne()&&(r.sharedWith||[]).length?`<div class="hint">🔗 Shared with ${esc(andList(r.sharedWith.map(u=>(members.find(m=>m.uid===u)||{}).name||"a member")))}</div>`:""}
       ${!isPublic()?`<div class="aud ${pubVisible(r)?"pub":"priv"}">${pubVisible(r)?"🌐 Public":isPriv(r)?"🔒 Private – stays in the family":"🔒 Team only"}</div>`:""}
       ${!isPublic()&&(r.rv||subs.some(s=>s.status==="pending"&&s.editOf===r.id))?`<div class="rv-bar">${r.rv?`<span>📥 In <b>${INBOX_NAME[r.rv]}</b></span>`:""}${subs.filter(s=>s.status==="pending"&&s.editOf===r.id).map(s=>`<span>📝 Suggested changes in <b>${INBOX_NAME[stageOf(s)]}</b></span>`).join("")}
-        ${r.rv==="kosher"&&nkHidden()?`<div class="ib-note">🚫 Hidden from the cookbook while it's in Not kosher.</div>`:""}${r.rv==="kosher"&&r.rvNote?`<div class="ib-note"><b>🚫 Why:</b> ${esc(r.rvNote)} (${esc(r.rvNoteBy||"")})</div>`:""}${r.rv==="proof"&&r.rvNote?`<div class="ib-note"><b>✗ Needs changes</b> (${esc(r.rvNoteBy||"")}): ${esc(r.rvNote)}${feat("fixlink")&&mayFix(r)?` <a class="link" href="${fixHref(r.id, r.rvNote)}">Fix it</a>`:""}</div>${linkedNotesHTML(r)}`:""}${(r.rvAsk||[]).length?`<span class="hint">Asked to move up: ${r.rvAsk.map(a=>esc(a.name)).join(", ")}</span>`:""}<div class="row rv-acts">${rvButtons(r)}${rvEditBtn(r)}</div></div>`:""}
+        ${r.rv==="kosher"&&nkHidden()?`<div class="ib-note">🚫 Hidden from the cookbook while it's in Not kosher.</div>`:""}${r.rv==="kosher"&&r.rvNote?`<div class="ib-note"><b>🚫 Why:</b> ${esc(r.rvNote)} (${esc(r.rvNoteBy||"")})</div>`:""}${r.rv==="proof"&&r.rvNote?`<div class="ib-note"><b>✗ Needs changes</b> (${esc(r.rvNoteBy||"")}): ${esc(r.rvNote)}${feat("fixlink")&&mayFix(r)?` <a class="link" href="${fixHref(r.id, r.rvNote)}">Fix it</a>`:""}</div>${linkedNotesHTML(r)}`:""}${(r.rvAsk||[]).length?`<span class="hint">Asked to move up: ${r.rvAsk.map(a=>esc(a.name)).join(", ")}</span>`:""}<div class="row rv-acts">${rvButtons(r)}${rvEditBtn(r)}${inboxShareBtn(r)}</div></div>`:""}
       ${!isPublic()&&subs.some(s=>s.status==="pending"&&s.dropOf===r.id)?`<div class="rv-bar"><span>🔀 Merged into <a class="link" href="#${esc(subs.find(s=>s.status==="pending"&&s.dropOf===r.id).editOf)}">${esc(subs.find(s=>s.status==="pending"&&s.dropOf===r.id).t)}</a>. This recipe is deleted automatically when the merged one is released.</span></div>`:""}
       ${!isPublic()&&!feat("recact")&&(r.rvLog||[]).length?`<details class="rv-log"><summary>Who moved it through the inboxes</summary><ul>${rvLogHTML(r.rvLog)}</ul></details>`:""}
       ${r.by?`<div class="credit">${esc(creditText(r.by))}</div>`:""}${feat("givers")&&giversText(r)?`<div class="credit">${esc(giversText(r))}</div>`:r.giver&&feat("creditlink")?`<div class="credit">Given by ${esc(r.giver)}</div>`:""}${mayGiveOn(r)&&mayGive()&&recipesOnline&&RECIPES.some(x=>x.id===r.id)?`<button type="button" class="linkbtn gv-edit" data-gvrec="${esc(r.id)}">👤 ${giversOf(r).length?"Change who gave it":"Add who gave it"}</button><div class="gv-slot" id="gv-slot-rec"></div>`:""}
@@ -5399,7 +5400,7 @@ function subPanel(st){
   return `<div class="panel-a rv-panel"><h3>New recipes, not in the cookbook yet <span class="count">${L.length}</span></h3>
     <ul class="rv-list">${L.map(x=>`<li><div class="rv-top">${x.code&&feat("subcode")?`<span class="nochip" title="Item number">${esc(x.code)}</span> `:""}<b>${esc(x.t)}</b><span class="hint">${esc(x.c||"")} · from ${esc(x.byName||"a member")} · ${fmtDate(x.created)}</span></div>
       <details class="rv-log"><summary>See the recipe</summary><div class="pv">${previewHTML(x)}</div></details>
-      <div class="row rv-acts">${btns(x)}${mayInboxes()?`<a class="btn sm" href="#review-${esc(x.id)}">Edit</a>`:""}<button type="button" class="btn sm" data-sx="decline" data-sid="${esc(x.id)}">Decline</button>${moveBtn("s", x.id, st)}</div></li>`).join("")}</ul></div>`;
+      <div class="row rv-acts">${btns(x)}${mayInboxes()?`<a class="btn sm" href="#review-${esc(x.id)}">Edit</a>`:""}<button type="button" class="btn sm" data-sx="decline" data-sid="${esc(x.id)}">Decline</button>${moveBtn("s", x.id, st)}${inboxShareBtn(x, true)}</div></li>`).join("")}</ul></div>`;
 }
 function wireSubPanel(after){
   app.querySelectorAll("[data-sx]").forEach(b=>b.onclick=async()=>{ const x=subs.find(z=>z.id===b.dataset.sid); if(!x) return; const k=b.dataset.sx, now=Date.now(), from=stageOf(x);
@@ -5438,7 +5439,7 @@ function yoelyPage(box){
     ${subPanel(box)}
     ${rl.length?`<div class="panel-a rv-panel"><ul class="rv-list">${rl.map(r=>`<li><div class="rv-top"><a class="link" href="#${esc(r.id)}">${noChip(r)} ${esc(r.t.replace(/^Untitled: /,""))}</a><span class="hint">${esc(r.c)} · put here by ${esc(r.rvBy||"")} · ${fmtDate(r.rvAt)}</span></div>
       ${r.rvNote?`<div class="ib-note"><b>📝 Note:</b> ${esc(r.rvNote)} (${esc(r.rvNoteBy||"")})</div>`:""}
-      <div class="row rv-acts">${rvButtons(r)}${rvEditBtn(r)}</div></li>`).join("")}</ul></div>`
+      <div class="row rv-acts">${rvButtons(r)}${rvEditBtn(r)}${inboxShareBtn(r)}</div></li>`).join("")}</ul></div>`
     :inStage(box).length&&feat("scanto")?"":`<div class="panel-a"><p class="hint mempty">Nothing in ${esc(NM)}.</p></div>`}
   </section>`;
   const keepY=()=>{ const y=window.scrollY; yoelyPage(box); window.scrollTo(0,y); };
@@ -5531,7 +5532,7 @@ function kosherPage(){
     ${subPanel("kosher")}
     ${rl.length?`<div class="panel-a rv-panel"><ul class="rv-list">${rl.map(r=>`<li><div class="rv-top"><a class="link" href="#${esc(r.id)}">${noChip(r)} ${esc(r.t.replace(/^Untitled: /,""))}</a><span class="hint">${esc(r.c)} · put here by ${esc(r.rvNoteBy||r.rvBy||"")} · ${fmtDate(r.rvAt)}</span></div>
       ${r.rvNote?`<div class="ib-note"><b>🚫 Why:</b> ${esc(r.rvNote)}${!feat("fixlink")||mayFix(r)?` <a class="link" href="${fixHref(r.id, r.rvNote)}">Fix it</a>`:""}</div>`:""}
-      <div class="row rv-acts">${rvButtons(r)}</div></li>`).join("")}</ul></div>`
+      <div class="row rv-acts">${rvButtons(r)}${inboxShareBtn(r)}</div></li>`).join("")}</ul></div>`
     :inStage("kosher").length&&feat("scanto")?"":`<div class="panel-a"><p class="hint mempty">Nothing in Not kosher.</p></div>`}
   </section>`;
   const keepY=()=>{ const y=window.scrollY; kosherPage(); window.scrollTo(0,y); };
@@ -5627,6 +5628,7 @@ const editedBack = (r, at) => feat("moveback") && r && (r.rv==="approve"||r.rv==
 const rvEditBtn = r => !feat("rvedit") || offline || !recipesOnline || isPublic() || !(may("edit")||can("suggest")) ? ""
   : `<a class="btn sm" href="${r.rvNote&&(!feat("fixlink")||mayFix(r))?fixHref(r.id, r.rvNote):"#edit-"+esc(r.id)}">✎ ${may("edit")?"Edit":"Request a change"}</a>`;
 // The buttons for one stage (for a recipe already in the cookbook)
+const inboxShareBtn = (x, sub) => feat("inboxshare") && mayShareOne() && (sub || !pubVisible(x)) ? `<button type="button" class="btn sm" ${sub?"data-share-sub":"data-share-rec"}="${esc(x.id)}">🔗 Share</button>` : "";
 function rvButtons(r){
   const st=r.rv; if(!st) return "";
   if(["proof","yoely","kosher"].includes(st) && feat("inboxmovebtn")) return rvButtons0(r) + moveBtn("r", r.id, boxOf(st, r));
@@ -5944,7 +5946,7 @@ function recipeInbox(stage){
         <input type="search" id="rv-q" placeholder="Find a recipe or category" autocomplete="off" style="width:100%;margin:6px 0 8px">
         <ul class="rv-list" id="rv-list">${rl.map((r,i)=>`<li data-rvi="${esc((r.t+" "+r.c+" "+(r.code||"")).toLowerCase())}" ${i>=40?"hidden":""}><div class="rv-top"><a class="link" href="#${esc(r.id)}">${noChip(r)} ${esc(r.t.replace(/^Untitled: /,""))}</a><span class="hint">${esc(r.c)} · ${pubVisible(r)?"🌐 Public":"🔒 Team only"}</span></div>
           ${r.rvNote&&stage==="proof"?`<div class="ib-note"><b>✗ Needs changes</b> (${esc(r.rvNoteBy||"")}): ${esc(r.rvNote)}${mayFix(r)?` <a class="link" href="${fixHref(r.id, r.rvNote)}">Fix it</a>`:""}</div>${linkedNotesHTML(r)}`:""}
-          <div class="row rv-acts">${rvButtons(r)}${rvEditBtn(r)}</div></li>`).join("")}</ul>
+          <div class="row rv-acts">${rvButtons(r)}${rvEditBtn(r)}${inboxShareBtn(r)}</div></li>`).join("")}</ul>
         ${rl.length>40?`<button type="button" class="btn" id="rv-more">Show all ${rl.length}</button>`:""}</div>`; })()}
     ${list.length ? list.map(s=>`<article class="panel-a sub-card" data-id="${esc(s.id)}">
         <div class="sub-head">${s.code&&feat("subcode")?`<span class="nochip" title="Item number">${esc(s.code)}</span>`:""}<span class="chip">${esc(s.c)}</span><span class="hint">From ${esc(s.byName||"a member")} · ${fmtDate(s.created)}${s.proofBy?` · proofread by ${esc(s.proofBy)}`:""}${s.approvedBy?` · approved by ${esc(s.approvedBy)}`:""}${s.fixedBy?` · fixed by ${esc(s.fixedBy)}`:""}</span></div>
@@ -5954,7 +5956,7 @@ function recipeInbox(stage){
         <h3>${esc(s.t)}</h3>${s.by&&s.by!==s.byName?`<div class="credit">Recipe from ${esc(s.by)}</div>`:""}
         ${s.n?`<div class="note"><b>Note:</b> ${esc(s.n)}</div>`:""}
         ${s.editOf&&findAny(s.editOf) ? compareHTML(findAny(s.editOf), s, null, feat("blame")?blameHTML(s):"") : feat("blame")&&(s.revs||[]).length>1 ? blameWrap(blameHTML(s)) : `<div class="pv">${previewHTML(s)}</div>`}
-        <div class="macts sub-acts">${acts(s)}</div></article>`).join("")
+        <div class="macts sub-acts">${acts(s)}${inboxShareBtn(s, true).replace("btn sm","btn")}</div></article>`).join("")
       : rvIn(stage).length ? "" : `<div class="panel-a"><p class="hint mempty">${stage==="proof"?"Nothing to proofread. Every new recipe and suggested change comes here first.":stage==="approve"?"Nothing waiting for approval. Recipes come here after they're proofread.":"Nothing to release. Recipes come here after they're approved."}</p></div>`}
     ${done.length?`<div class="panel-a"><h3>Recently released</h3><ul class="mlist">${done.map(s=>`<li class="mrow"><div class="mwho"><b>${esc(s.t)}</b><span>${(()=>{ const rr=feat("relstate")&&s.recipeId?findAny(s.recipeId):null; const pubNow = rr ? pubVisible(rr) : s.releasedAs!=="private"; return pubNow?"🌐 Public":"🔒 Team only"; })()} · ${fmtDate(s.decided)}${s.releasedBy?" · "+esc(s.releasedBy):""}</span></div>
       <div class="macts">${s.recipeId&&RECIPES.some(r=>r.id===s.recipeId)?`<a class="btn" href="#${esc(s.recipeId)}">Open</a>`:""}</div></li>`).join("")}</ul></div>`:""}
