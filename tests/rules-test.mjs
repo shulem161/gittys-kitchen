@@ -663,12 +663,14 @@ await check("a made-up code doesn't work", assertFails(setDoc(doc(as('cred1'), '
 await check('an employee can ask to share a recipe', assertSucceeds(setDoc(doc(as('gvemp'), 'golive', 'gl-share1'), { uid: 'gvemp', byName: 'E', rid: 'r-lnk2', title: 'Other cake', status: 'open', created: 1, kind: 'share', to: 'cred1', sec: 'link' })));
 
 // Link-only accounts (4.97)
-await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'users', 'lonly'), { name: 'Link Only', status: 'approved', role: 'public', linkOnly: true, created: 1, favs: [] }); });
-await check("a link-only account can't read public recipes", assertFails(getDoc(doc(as('lonly'), 'recipes', 'r-pub'))));
+await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+  await setDoc(doc(d, 'users', 'lonly'), { name: 'Link Only', status: 'approved', role: 'public', linkOnly: true, created: 1, favs: [] });
+  await setDoc(doc(d, 'recipes', 'r-lopub'), { t: 'Public for link-only check', c: 'Cakes', pub: true, s: [] }); });
+await check("a link-only account can't read public recipes", assertFails(getDoc(doc(as('lonly'), 'recipes', 'r-lopub'))));
 await check('…can ask for a full account', assertSucceeds(updateDoc(doc(as('lonly'), 'users', 'lonly'), { upgradeAsk: 5 })));
 await check("…but can't upgrade itself", assertFails(updateDoc(doc(as('lonly'), 'users', 'lonly'), { linkOnly: false })));
 await check('an admin can upgrade it to a customer', assertSucceeds(updateDoc(doc(ADM, 'users', 'lonly'), { linkOnly: false, upgradeAsk: 0, role: 'public' })));
-await check('…and then it reads public recipes', assertSucceeds(getDoc(doc(as('lonly'), 'recipes', 'r-pub'))));
+await check('…and then it reads public recipes', assertSucceeds(getDoc(doc(as('lonly'), 'recipes', 'r-lopub'))));
 
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
