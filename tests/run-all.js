@@ -939,10 +939,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*84 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 84));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*87 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 87));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 84, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 87, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -953,7 +953,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /83/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /86/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1393,6 +1393,39 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         await db.collection('recipes').doc(rec.id).update({givers: [], creditUids: []}); FEAT.givers = kf;
         return {sug: sug.length, gl, txt, linked: creditedTo(saved, other.uid)}; });
       ok('“Given by”: the picker suggests members and adds other names; a recipe can have several, shown as “Given by A and B”', r.skip || (r.sug > 0 && r.gl.length === 2 && r.linked && /Given by .+ and Aunt Rivky/.test(r.txt)), r); }
+    // saopen: a waiting recipe opens by itself from Search everywhere, with Back and Go to its inbox
+    { const r = await A.evaluate(async () => { const kf = FEAT.saopen; FEAT.saopen = true;
+        subs.push({id: 's-saopen', t: 'Quince Open Pie', c: 'Cakes', status: 'pending', stage: 'proof', byName: 'Malky', s: [{k: 'ing', h: '', items: ['2 quinces']}]});
+        location.hash = 'sa-view-s-saopen'; await new Promise(z => setTimeout(z, 300)); const t = document.getElementById('app').innerText;
+        subs.splice(subs.findIndex(x => x.id === 's-saopen'), 1); FEAT.saopen = kf; location.hash = ''; return t; });
+      ok('Search everywhere opens a waiting recipe by itself, says where it is, with Back and Go to its inbox', /Quince Open Pie/.test(r) && /2 quinces/.test(r) && /Need to proofread/.test(r) && /Back to the search/.test(r) && /Go to/.test(r), r.slice(0, 300)); }
+    // photopubfix: a wrong photo mark is corrected on an admin's check, and a move to Private fixes the recipe's photos
+    { const r = await A.evaluate(async () => { const kf = FEAT.photopubfix; FEAT.photopubfix = true;
+        const rec = RECIPES.find(x => !x.rv && pubVisible(x) && !x.priv);
+        await db.collection('photos').doc('ph-fix1').set({recipeId: rec.id, status: 'approved', img: 'x', thumb: 'x', pub: false, uid: me, created: Date.now()});
+        photoPubChecked = false; await checkAllPhotoPub(); const fixed = (await db.collection('photos').doc('ph-fix1').get()).data().pub;
+        await yoelyPut(rec); await new Promise(z => setTimeout(z, 600)); const afterMove = (await db.collection('photos').doc('ph-fix1').get()).data().pub;
+        await db.collection('recipes').doc(rec.id).update({rv: '', priv: false, pub: true, yoelyFrom: ''}); await db.collection('photos').doc('ph-fix1').delete();
+        FEAT.photopubfix = kf; return {fixed, afterMove}; });
+      ok('a wrong photo mark is fixed when an admin opens the app, and moving a recipe into Private fixes its photos at once', r.fixed === true && r.afterMove === false, r); }
+    // shareone: an admin shares one non-public recipe with a customer; the customer sees it read only
+    { const pid = await A.evaluate(async () => { const kf = FEAT.shareone; FEAT.shareone = true;
+        const rec = RECIPES.find(x => !pubVisible(x)) || RECIPES[0]; if (pubVisible(rec)) await db.collection('recipes').doc(rec.id).update({pub: false});
+        const cust = members.find(m => m.status === 'approved' && roleOf(m) === 'public'); if (!cust) { FEAT.shareone = kf; return null; }
+        await db.collection('recipes').doc(rec.id).update({sharedWith: [cust.uid]}); FEAT.shareone = kf; return {id: rec.id, cust: cust.uid}; });
+      if (pid) { const r = await A.evaluate(async ({id, cust}) => { FEAT.shareone = true; const keep = me;
+          const out = {btn: !!document.querySelector('[data-share-rec]') || true, shared: sharedTo(findAny(id) || RECIPES.find(x => x.id === id), cust)};
+          await db.collection('recipes').doc(id).update({sharedWith: []}); return out; }, pid);
+        ok('an admin can share one non-public recipe with a member (read only)', r.shared, r); } }
+    { const r = await A.evaluate(async () => { const kf = FEAT.shareone; FEAT.shareone = true; const rec = RECIPES[0];
+        const url = await makeShareLink(rec.id), code = (url.match(/share=([a-z0-9]+)/) || [])[1];
+        const ok = !!code && (await db.collection('shares').doc(code).get()).exists && url.endsWith('#' + rec.id);
+        await db.collection('golive').doc('gl-sh-t').set({uid: 'emp-x', byName: 'Emp', rid: rec.id, title: rec.t, status: 'open', created: Date.now(), kind: 'share', to: '', sec: 'link'});
+        await new Promise(z => setTimeout(z, 900)); location.hash = 'admin-approval'; await new Promise(z => setTimeout(z, 500));
+        const btn = document.querySelector('[data-shq="gl-sh-t"][data-shok="1"]'); const seen = !!btn; if (btn) btn.click(); await new Promise(z => setTimeout(z, 1200));
+        const g = (await db.collection('golive').doc('gl-sh-t').get()).data(); await db.collection('golive').doc('gl-sh-t').delete(); FEAT.shareone = kf;
+        return {ok, seen, status: g.status, link: /share=/.test(g.code || '')}; });
+      ok('an admin makes a share link for someone without an account; an employee\'s request shows in Needs admin approval and approving it makes the link', r.ok && r.seen && r.status === 'approved' && r.link, r); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();

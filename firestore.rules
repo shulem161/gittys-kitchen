@@ -28,6 +28,8 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'public');
     }
     function isAdmin() { return isOwner() || (approvedMember() && myRole() == 'admin'); }
+    // an account made from a recipe link: only the recipes shared with it, until an admin upgrades it (4.97)
+    function linkOnly() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('linkOnly', false) == true; }
     function isTeam() { return isAdmin() || (approvedMember() && myRole() == 'employee'); }
     // Employee settings (meta/employees) for all employees; a person's own perms override them.
     function empAllow(k, d) {
@@ -361,7 +363,11 @@ service cloud.firestore {
     // Only admins add, edit or delete.
     match /recipes/{id} {
       allow read: if isAdmin()
-        || (approvedMember() && (myRole() != 'public' || resource.data.get('pub', false) == true));
+        || (approvedMember() && (myRole() != 'public' || (resource.data.get('pub', false) == true && !linkOnly())))
+        // one recipe shared with a member to read (4.97 shareone)
+        || (approvedMember() && request.auth.uid in resource.data.get('sharedWith', []))
+        // or given by a share link the member used (shareAccess/{recipe}_{uid})
+        || (approvedMember() && exists(/databases/$(database)/documents/shareAccess/$(id + '_' + request.auth.uid)));
       // Only admins move recipes to another category; employees ask (golive, kind "move").
       // anyone on the team can ask for a recipe to be moved up, or put a hidden one into Need to proofread
       // (Cheap checks come first and the costly role lookups last: Firebase stops checking after 1,000 steps per save.)
@@ -401,7 +407,7 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['givers', 'creditUids', 'giver', 'creditUid', 'updated'])
             && request.resource.data.get('givers', []) is list && request.resource.data.get('givers', []).size() <= 8)
         || ((noRvChange() || editedBack()) && publishOk()
-            && (isAdmin() || resource == null || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['givers', 'creditUids', 'giver', 'creditUid', 'ownerUid'])))
+            && (isAdmin() || resource == null || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['givers', 'creditUids', 'giver', 'creditUid', 'ownerUid', 'sharedWith'])))
         || kosherMove()
         || yoelyMove()
         || inboxMoveOk()
@@ -416,6 +422,24 @@ service cloud.firestore {
     }
 
     // Employees asking for a recipe to be shown to public members. Admins decide.
+    // Share links (4.97): an admin makes a code for one recipe; whoever has the code can claim read access once let in
+    match /shares/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['rid', 'by', 'at']) && request.resource.data.rid is string;
+      allow delete: if isAdmin();
+    }
+    match /shareAccess/{key} {
+      allow create: if approvedMember()
+        && request.resource.data.keys().hasOnly(['rid', 'uid', 'code', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && key == request.resource.data.rid + '_' + request.auth.uid
+        && request.resource.data.code is string
+        && exists(/databases/$(database)/documents/shares/$(request.resource.data.code))
+        && get(/databases/$(database)/documents/shares/$(request.resource.data.code)).data.rid == request.resource.data.rid;
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
     match /golive/{id} {
       allow create: if approvedMember() && myRole() == 'employee'
         && request.resource.data.uid == request.auth.uid
@@ -497,7 +521,8 @@ service cloud.firestore {
         && (request.resource.data.uid == request.auth.uid || (isAdmin() && canManage(request.resource.data.uid)));
       allow read: if extra('review') || extra('proofread') || extra('release') || extra('yoely') || extraHu() || extra('kosher') || (signedIn() && resource.data.uid == request.auth.uid)
         || (signedIn() && resource.data.get('creditUid', '') == request.auth.uid)
-        || (signedIn() && request.auth.uid in resource.data.get('creditUids', []));
+        || (signedIn() && request.auth.uid in resource.data.get('creditUids', []))
+        || (approvedMember() && request.auth.uid in resource.data.get('sharedWith', []));
       // three different people: whoever proofread can't approve; neither of them can release
       allow update: if (extra('review') || extra('proofread') || extra('release')
           || (resource.data.get('stage', '') == 'yoely' && yoelyBoxOk(resource.data, request.resource.data)) || (resource.data.get('stage', '') == 'kosher' && extra('kosher')))
@@ -505,7 +530,8 @@ service cloud.firestore {
             || !(request.auth.uid in resource.data.get('uids', [])))
         && (request.resource.data.status != 'approved' || resource.data.status == 'approved'
             || !(request.auth.uid in resource.data.get('uids', [])))
-        && (isAdmin() || subUidsOk());
+        && (isAdmin() || subUidsOk())
+        && (isAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sharedWith']));
       allow delete: if extra('review')
         || (signedIn() && resource.data.uid == request.auth.uid && resource.data.status == 'pending');
     }
@@ -630,7 +656,8 @@ service cloud.firestore {
       allow list: if isAdmin() || extra('members');
       allow create: if signedIn() && request.auth.uid == uid
         && get(/databases/$(database)/documents/names/$(request.resource.data.name.lower())).data.uid == request.auth.uid
-        && ((request.resource.data.keys().hasOnly(['name', 'status', 'created', 'favs', 'email'])
+        && ((request.resource.data.keys().hasOnly(['name', 'status', 'created', 'favs', 'email', 'linkOnly'])
+             && request.resource.data.get('linkOnly', true) == true
              // new sign-ups give their own email and must confirm it before their request reaches the admin
              && ((request.resource.data.status == 'unverified' && request.resource.data.get('email', '') == request.auth.token.email)
                  || (request.resource.data.status == 'pending' && request.auth.token.email_verified == true)
@@ -667,7 +694,7 @@ service cloud.firestore {
             && request.resource.data.email == request.auth.token.email)
         || (signedIn() && request.auth.uid == uid
             && resource.data.status == 'approved'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['favs', 'rc', 'rcAt', 'prefs', 'opened'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['favs', 'rc', 'rcAt', 'prefs', 'opened', 'upgradeAsk'])
             && (!('prefs' in request.resource.data) || request.resource.data.prefs is map)
             // recently opened recipes, kept with the account (up to 30)
             && (!('opened' in request.resource.data) || (request.resource.data.opened is list && request.resource.data.opened.size() <= 30)))

@@ -95,6 +95,7 @@ button{font:inherit;color:inherit}
 .im-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.im-row .im-why{flex:1;min-width:200px}
 .ed-also{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.also-c{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:14px;cursor:pointer;background:var(--paper)}
 .also-c:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}.also-c[hidden]{display:none}.also-new{display:inline-flex;gap:6px}.also-new input{width:150px}
+.sh-link{display:flex;gap:6px;margin-top:8px}.sh-link input{flex:1;min-width:0;font-size:13px}
 .gv{position:relative;display:flex;flex-direction:column;gap:6px}.gv-chips{display:flex;flex-wrap:wrap;gap:6px}.gv-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 12px;font-size:14px}.gv-chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}.gv-chip button{border:0;background:none;cursor:pointer;font-size:13px;color:inherit}.gv-sug{position:absolute;top:100%;left:0;right:0;z-index:20;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;max-height:260px;overflow:auto}.gv-sug[hidden]{display:none}.gv-sug button{text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit}.gv-sug button:hover{background:var(--accent-soft)}.gv-sug small{opacity:.7}.gv-edit{font-size:14px;margin-top:4px}.gv-panel{margin-top:8px}.gv-panel .row{margin-top:8px}
 .sa-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sa-pick b{margin-right:4px}
 .sa-where{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--accent);margin-bottom:4px}.sa-where-btns{flex-wrap:wrap}
@@ -1493,7 +1494,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "4.94";
+const WEB_VERSION = "4.97";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1548,6 +1549,9 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["shareone","4.97","2026-11-29","Share one recipe with someone (read only)","On a recipe that isn't public – in an inbox, Private, Grandma's Hungarian Recipes, Not kosher or team only – there's “🔗 Share with someone (read only)” in the ⋮ menu; in Search everywhere it's on recipes still waiting too. Pick members by name or account number, and/or make a link for someone without an account: they ask to join with it and, once you let them in, their customer account can read that recipe. Admins share right away; when an employee shares, it goes to Needs admin approval first, and once approved, the employee gets the link on the recipe. Someone who joins from a link gets a link-only account: it shows only the recipes shared with them, and they can tap “Ask for a full account” – you get an alert, and in Members (“🔗 Link-only accounts”) you make them a customer or an employee. They get a notice and can read just that recipe, read only, under “Shared with you” on their home page and in My recipes. They can't change it unless you give them that inbox. Looking at the app as that person shows it the same way. The recipe says who it's shared with, and you can take anyone off.",false],
+  ["photopubfix","4.96","2026-11-29","Photo marks fix themselves","From the weekly check-up: each dish photo is marked with whether its recipe is public (so customers only get photos of public recipes). Now those marks fix themselves: once each time an admin opens the app, every approved photo is checked against its recipe and any wrong mark is corrected, and moving a recipe into or out of Private, Grandma's Hungarian Recipes or Not kosher corrects its photos right away (when the person moving it may approve photos). Nothing looks different.",false],
+  ["saopen","4.95","2026-11-29","Search everywhere opens the recipe itself","In Search everywhere, tapping a recipe that's waiting in an inbox, declined or in the Recycle bin opens that recipe by itself, saying where it is, instead of jumping to the whole inbox. “Go to …” takes you to its inbox if you want, and “← Back to the search” returns to the search where you were. Recipes in the cookbook open as always.",false],
   ["givers","4.94","2026-11-27","“Given by” for several people, on recipes and photos","Admins and the team can credit who gave a recipe or a photo – one person or several. Once it's saved, only admins and the person who added the recipe or photo can change it. The “Given by” box suggests every approved member as you type a name or an account number, and “+ Add” puts in anyone else. It's there when you add or edit a recipe, on every recipe already in the cookbook (“👤 Add who gave it”), when you add photos, and on every photo already on a recipe (“👤 Given by…”). Each member credited gets a notice, sees the recipe while it waits (⏳ Not published yet), and finds it in My recipes under “Credited to you”, with “Photos credited to you” too. Recipes and photos show “Given by …”.",false],
   ["creditlink","4.93","2026-11-27","“Given by”: credit who gave you a recipe, and they see it","When you add a recipe, there are two boxes: “From” is where the recipe comes from (a person, a cookbook, a magazine), and the new “Given by” is who gave it to you: their full name as on their account, or their account number (like 7 or #7, which puts their name on the recipe). The recipe shows “Given by …”. If that person has an account here, the app says so and links the recipe to them: they see it in My recipes under “Credited to you”, and while it's still waiting in an inbox they see it in its category and in search, marked ⏳ Not published yet, the same as the person who added it.",false],
   ["minewait","4.92","2026-11-27","See the recipes you added before they're published","When someone adds a recipe, they see it right away in its category and when they search, under “Your recipes, not published yet”, marked ⏳ Not published yet with the inbox it's in (like Need to proofread). Tapping it shows the recipe as they sent it. Nobody else sees it in the cookbook until it's approved. My recipes has an Open button for it too.",false],
@@ -1781,6 +1785,7 @@ function boot(){
     if(unsubDupes){unsubDupes();unsubDupes=null;DUP_IGNORE=new Set()}
     if(unsubSubs){unsubSubs();unsubSubs=null;subs=[]}
     if(unsubCredit){unsubCredit();unsubCredit=null;creditSubs=[]}
+    if(unsubShared){unsubShared();unsubShared=null;SHARED=[];SHARED_SUBS=[]} loadShareAccess.done=false;
     if(unsubHolds){unsubHolds();unsubHolds=null;HOLDS=new Map()}
     if(unsubPendingPhotos){unsubPendingPhotos();unsubPendingPhotos=null;pendingPhotos=[]}
     if(unsubFeedback){unsubFeedback();unsubFeedback=null;feedback=[]}
@@ -1968,7 +1973,7 @@ async function rejoin(name){
   pendingCreate=true;
   try{
     if(!taken.exists){ try{ await nref.set({uid:v.uid, email:""}); }catch(e){ throw {code:"gk/taken"}; } }
-    try{ await db.collection("users").doc(v.uid).set({name, status: ok ? "pending" : "unverified", created: Date.now(), favs: [], email: v.email}); }
+    try{ await db.collection("users").doc(v.uid).set({name, status: ok ? "pending" : "unverified", created: Date.now(), favs: [], email: v.email, ...(store("gk-sharecode")&&feat("shareone")?{linkOnly:true}:{})}); }
     catch(e){ if(!taken.exists) await nref.delete().catch(()=>{}); throw e; }
   } finally { pendingCreate=false; }
   if(ok) notifyAdmin(`${name} asked to join again`, "Tap to open Approve members in Gitty's Kitchen.", "#admin", "wave");
@@ -2152,6 +2157,8 @@ function emailNudge(){
   return `<div class="panel-a enudge" id="enudge"><p><b>Add your email?</b> Then you can sign in with it and reset your password yourself. It's up to you.</p>
     <div class="row"><a class="btn solid" href="#account" id="en-add">Add email</a><button type="button" class="btn" id="en-no">Not now</button></div></div>`;
 }
+function sharedHomeBlock(){ if(!feat("shareone") || !(SHARED.length || SHARED_SUBS.length)) return linkOnlyBox();
+  return linkOnlyBox() + `<div class="section-head"><h2>Shared with you</h2><p>Read only</p></div><div class="grid" style="margin-bottom:18px">${SHARED.map(card).join("")}${SHARED_SUBS.filter(x=>x.status==="pending").map(waitCard).join("")}</div>`; }
 function home(){
   const f = favs().map(id=>RECIPES.find(r=>r.id===id)).filter(Boolean);
   const nw = recentList(7*864e5), hr = new Date().getHours();
@@ -2163,6 +2170,7 @@ function home(){
     ${tabs("")}
     ${homeTodoBox()}
     ${emailNudge()}
+    ${sharedHomeBlock()}
   </section>
   ${adminBanner()}
   ${dupBanner()}
@@ -2369,7 +2377,11 @@ function sharePick(r, btn){
 const SHARED_TO = (()=>{ try{ const P=new URLSearchParams(location.search); if(!P.has("shared")) return null;
   const h=location.hash.slice(1); history.replaceState(null, "", location.pathname+location.hash); return h||null; }catch(e){ return null; } })();
 if(SHARED_TO) store("gk-after", {h:SHARED_TO, at:Date.now()});
-let sharedWant = SHARED_TO, sharedTries = 0;   // the recipe a shared link pointed to (to say so if this person can't see it)
+// shareone: a share link carries a code (?share=CODE#recipe); after the person signs up and is let in, it gives them that recipe
+const SHARE_CODE = (()=>{ try{ const P=new URLSearchParams(location.search), c=P.get("share"); if(!c) return null; const h=location.hash.slice(1);
+  history.replaceState(null, "", location.pathname+location.hash); return /^[a-z0-9]{6,40}$/i.test(c) ? {code:c, rid:h} : null; }catch(e){ return null; } })();
+if(SHARE_CODE){ store("gk-sharecode", Object.assign({at:Date.now()}, SHARE_CODE)); store("gk-after", {h:SHARE_CODE.rid, at:Date.now()}); }
+let sharedWant = SHARE_CODE ? SHARE_CODE.rid : SHARED_TO, sharedTries = 0;   // the recipe a shared link pointed to (to say so if this person can't see it)
 function goAfterSignIn(){ const af=store("gk-after"); if(!af) return false; store("gk-after", null);
   if(!af.h || Date.now()-(af.at||0) > 30*864e5) return false;
   sharedWant=af.h; sharedTries=0; if(location.hash.slice(1)===af.h) return false;
@@ -2523,6 +2535,9 @@ function recipe(r){
       <button type="button" class="rmore-btn" id="rmore" aria-haspopup="true" aria-expanded="false" aria-controls="rmenu" title="More options" aria-label="More options for this recipe"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg></button>
       ${noChip(r)}${/^pesach$/i.test(r.c)?"":`<span class="chip">${esc(r.c)}</span>`}${alsoOf(r).map(c=>`<a class="chip chip-also" href="#${slug(c)}">${esc(c)}</a>`).join("")}${r.sec?`<span class="chip">${esc(r.sec)}</span>`:""}${kindChip(r)}
       <h1>${titleHTML(r)}</h1>
+      ${feat("shareone")&&sharedTo(r, who())&&!isAdmin()&&!pubVisible(r)?`<div class="aud priv">🔗 Shared with you · read only</div>`:""}
+      ${feat("shareone")&&myShareAsk(r.id)?(()=>{ const g=myShareAsk(r.id); return g.status==="open" ? `<div class="hint">🔗 Waiting for an admin to approve sharing it.</div>` : `<div class="hint">🔗 Approved. Send this link:</div>${linkBox(g.code)}`; })():""}
+      ${mayShareOne()&&(r.sharedWith||[]).length?`<div class="hint">🔗 Shared with ${esc(andList(r.sharedWith.map(u=>(members.find(m=>m.uid===u)||{}).name||"a member")))}</div>`:""}
       ${!isPublic()?`<div class="aud ${pubVisible(r)?"pub":"priv"}">${pubVisible(r)?"🌐 Public":isPriv(r)?"🔒 Private – stays in the family":"🔒 Team only"}</div>`:""}
       ${!isPublic()&&(r.rv||subs.some(s=>s.status==="pending"&&s.editOf===r.id))?`<div class="rv-bar">${r.rv?`<span>📥 In <b>${INBOX_NAME[r.rv]}</b></span>`:""}${subs.filter(s=>s.status==="pending"&&s.editOf===r.id).map(s=>`<span>📝 Suggested changes in <b>${INBOX_NAME[stageOf(s)]}</b></span>`).join("")}
         ${r.rv==="kosher"&&nkHidden()?`<div class="ib-note">🚫 Hidden from the cookbook while it's in Not kosher.</div>`:""}${r.rv==="kosher"&&r.rvNote?`<div class="ib-note"><b>🚫 Why:</b> ${esc(r.rvNote)} (${esc(r.rvNoteBy||"")})</div>`:""}${r.rv==="proof"&&r.rvNote?`<div class="ib-note"><b>✗ Needs changes</b> (${esc(r.rvNoteBy||"")}): ${esc(r.rvNote)}${feat("fixlink")&&mayFix(r)?` <a class="link" href="${fixHref(r.id, r.rvNote)}">Fix it</a>`:""}</div>${linkedNotesHTML(r)}`:""}${(r.rvAsk||[]).length?`<span class="hint">Asked to move up: ${r.rvAsk.map(a=>esc(a.name)).join(", ")}</span>`:""}<div class="row rv-acts">${rvButtons(r)}${rvEditBtn(r)}</div></div>`:""}
@@ -2552,6 +2567,7 @@ function recipe(r){
         ${myRole()==="employee"&&!may("moverec")&&recipesOnline&&!offline?(myMoveAsk(r.id)?`<span class="btn pub-state" aria-disabled="true">Asked to move to ${esc(myMoveAsk(r.id).to)} ✓</span>`:`<button class="btn" id="mv-btn" type="button">Ask to move to another category</button>`):""}
         ${isPriv(r)&&realOwner()&&!viewingAs()&&recipesOnline&&!offline&&!r.rv&&!pubVisible(r)?`<button class="btn" id="privex-btn" type="button">🌐 Make public anyway (an exception to Private)</button>`:""}
         ${isTeam()&&!isPublic()&&recipesOnline&&!offline&&!r.rv&&!pubVisible(r)&&!isPriv(r)?`<button class="btn" id="go3-btn" type="button">🌐 Send through the 3 steps to go public</button>`:""}
+        ${mayShareOrAsk()&&recipesOnline&&!pubVisible(r)?`<button class="btn" type="button" data-share-rec="${esc(r.id)}">🔗 Share with someone (read only)${mayShareOne()?"":" – needs approval"}</button>`:""}
         ${yoelyCanPut(r)?`<button class="btn" id="yo-btn" type="button">📥 Put in ${YO()}</button>`:""}${huCanPut(r)?`<button class="btn" id="hu-btn" type="button">📜 Put in ${esc(HU_NAME)}</button>`:""}
         ${mayNK()&&recipesOnline&&!offline&&r.rv!=="kosher"?`<button class="btn" id="nk-btn" type="button">🚫 Put in Not kosher</button>`:""}
         ${!isAdmin()&&may("del")&&recipesOnline&&!offline?`<button class="btn" id="del-btn" type="button">🗑 Delete recipe</button>`:""}
@@ -2876,7 +2892,12 @@ function adminPage(){
     <div class="perm-h">Everyday</div>${pubAllow().map(x=>permRow(m,x)).join("")}
     <div class="perm-h">Extra</div>${extraPerms().map(x=>permRow(m,x)).join("")}
     ${Object.keys(m.perms||{}).length?`<button type="button" class="link" data-preset="${esc(m.uid)}" style="margin-top:6px;font-size:13px">Use Employee settings for everything</button>`:""}</div>`;
+  const lo = feat("shareone") ? appr.filter(m=>m.linkOnly && roleOf(m)==="public").sort((a,b)=>(b.upgradeAsk||0)-(a.upgradeAsk||0)) : [];
   app.innerHTML = `<section class="wrap admin">
+    ${lo.length?`<div class="panel-a"><h3>🔗 Link-only accounts ${lo.filter(m=>m.upgradeAsk).length?`<span class="count">${lo.filter(m=>m.upgradeAsk).length} asking</span>`:""}</h3>
+      <p class="hint">They joined from a recipe link and see only the recipes shared with them.</p>
+      <ul class="mlist">${lo.map(m=>`<li class="mrow"><span class="avatar">${esc(initial(m.name))}</span><div class="mwho"><b>${esc(m.name)}${m.no?` <small>no. ${esc(String(m.no))}</small>`:""}</b><span>${m.upgradeAsk?`<span class="pill wait">Asked for a full account · ${fmtDate(m.upgradeAsk)}</span>`:"Link only"}</span></div>
+        <div class="macts"><button type="button" class="btn solid" data-upgrade="public" data-uid="${esc(m.uid)}">Make a customer</button><button type="button" class="btn" data-upgrade="employee" data-uid="${esc(m.uid)}">Make an employee</button></div></li>`).join("")}</ul></div>`:""}
     <div class="section-head" style="margin-top:28px"><h2>Approve members</h2><p>${members.length} ${members.length===1?"profile":"profiles"}</p></div>
     <div class="panel-a"><h3>Waiting for approval ${pend.length?`<span class="count">${pend.length}</span>`:""}</h3>
       <p class="hint">New members join as public. To give someone more, change their role under Members; set what employees may do in Settings → Employee settings.</p>
@@ -2921,6 +2942,10 @@ function adminPage(){
     try{ await setStatus(m.uid, act==="deny"?"denied":"approved", act==="approve"?"public":undefined); toast(act==="deny"?`${m.name} was not approved`:`${m.name} is approved as public. Change their role below to give more.`); }
     catch(e){ b.disabled=false; toast("Couldn't save. Check your connection."); }
   });
+  app.querySelectorAll("[data-upgrade]").forEach(b=>b.onclick=async()=>{ const m=members.find(x=>x.uid===b.dataset.uid); if(!m) return; b.disabled=true;
+    try{ await db.collection("users").doc(m.uid).update({linkOnly:false, upgradeAsk:0, role:b.dataset.upgrade}); Object.assign(m, {linkOnly:false, upgradeAsk:0, role:b.dataset.upgrade});
+      notifyPeople([m.uid], "Your account was upgraded", b.dataset.upgrade==="employee" ? "You're on the team now. Open Gitty's Kitchen." : "You can see the whole cookbook now.", "#", "tada");
+      toast(`${m.name} is ${b.dataset.upgrade==="employee"?"an employee":"a customer"} now`); adminPage(); }catch(e){ b.disabled=false; toast("Couldn't save. Check your connection."); } });
 }
 const INBOX_PERMS = [["yoely",""+YO()+""],["proofread","1. Need to proofread"],["review","2. For approval"],["release","3. Ready to release"],["answer","Recipe requests"],["inbox","Suggestions & comments"],["ratings","Likes & dislikes"]];
 const isInboxPerm = k => INBOX_PERMS.some(x=>x[0]===k) || k==="hu";
@@ -3128,7 +3153,7 @@ async function viewAsPerson(x){
   setViewAs(role, {uid:m.uid, name:m.name, no:m.no||"", perms:m.perms||{}, favs:m.favs||[], prefs:m.prefs||{}, was:m.was||[]});
 }
 function renderAcct(){
-  viewAsBar(); resyncSubs(); if(state==="approved") watchCredit();
+  viewAsBar(); resyncSubs(); if(state==="approved"){ watchCredit(); watchShared(); claimShareCode(); loadShareAccess(); }
   applyNoCapture();
   const ob=document.getElementById("offbar"); if(ob) ob.hidden = !(offline && state==="approved");
   if(state!=="approved"){ acct.innerHTML=""; return; }
@@ -3696,12 +3721,13 @@ function allSearchItems(){
   const recWhere = r => r.rv ? (INBOX_NAME[boxOf(r.rv, r)] || r.rv) : "Cookbook" + (pubVisible(r) ? "" : " (team only)");
   RECIPES.forEach(r=>out.push({x:r, where:recWhere(r), href:"#"+r.id, kind:r.rv?"inbox":"book"}));
   if(recipesOnline){ NK.forEach(r=>out.push({x:r, where:"Not kosher", href:"#"+r.id, kind:"inbox"}));
-    BIN.forEach(r=>out.push({x:r, where:"Recycle bin", href:"#bin", kind:"bin"})); }
+    BIN.forEach(r=>out.push({x:r, where:"Recycle bin", href:feat("saopen")?"#sa-view-"+r.id:"#bin", kind:"bin", box:"#bin"})); }
   subs.forEach(x=>{ if(x.status==="approved") return;
     const ed = x.editOf ? findAny(x.editOf) : null, t = (x.t||"") + (ed ? "" : "");
     const where = x.status==="rejected" ? "Declined" : (INBOX_NAME[boxOf(stageOf(x), x)] || "Waiting");
     out.push({x:Object.assign({}, x, {t}), where: (x.editOf ? "Suggested change · " : "New recipe · ") + where,
-      href: x.status==="rejected" ? "#declined" : "#"+boxOf(stageOf(x), x), kind: x.status==="rejected" ? "declined" : "sub", from:x.byName||""}); });
+      box: x.status==="rejected" ? "#declined" : "#"+boxOf(stageOf(x), x),
+      href: feat("saopen") ? "#sa-view-"+x.id : x.status==="rejected" ? "#declined" : "#"+boxOf(stageOf(x), x), kind: x.status==="rejected" ? "declined" : "sub", from:x.byName||""}); });
   out.forEach(o=>o.h=hay(o.x)); return out;
 }
 // searchall2: Search everywhere looks like the rest of the app – you type in the search bar at the top (the top bar and
@@ -3748,6 +3774,100 @@ function allSearchPage2(term){
       : `<div class="panel-a" style="margin-top:14px"><p class="hint">Finds recipes in the cookbook, in every inbox (Private, Grandma's Hungarian Recipes, Not kosher, the three steps), new recipes and suggested changes still waiting, Declined, and the Recycle bin. Type a word, a recipe name or a code in the search at the top.</p></div>`}
   </section>`;
   app.querySelectorAll("[data-saw]").forEach(b=>b.onclick=()=>{ allSearchPage2.where=b.dataset.saw; allSearchPage2(q.value); });
+}
+// shareone: an admin can share one recipe that isn't public (in an inbox, Private, team only, or still waiting) with
+// particular people. They can read just that recipe (read only); it shows for them under “Shared with you”. Anything
+// more comes only from their own permissions. Looking at the app as that person shows it the same way.
+// A link-only account (joined from a recipe link) sees only the recipes shared with it, until an admin upgrades it.
+// It can ask for a full account; the owner gets an alert.
+const isLinkOnly = () => feat("shareone") && !!profile && !!(pv() ? VIEW_WHO.linkOnly : profile.linkOnly) && myRole()==="public";
+async function askUpgrade(btn){ if(previewBlocked()) return; btn.disabled=true;
+  try{ await db.collection("users").doc(me).update({upgradeAsk:Date.now()}); profile.upgradeAsk=Date.now();
+    notifyAdmin("Asks for a full account", `${myName()}${profile.no?` (no. ${profile.no})`:""} has a link-only account and asks to be a regular customer.`, "#admin", "bust_in_silhouette");
+    toast("Sent. You'll be told when it's done."); route(); }catch(e){ btn.disabled=false; toast("Couldn't send. Check your connection."); } }
+const linkOnlyBox = () => isLinkOnly() ? `<div class="panel-a"><h3>🔗 You can see recipes shared with you</h3><p class="hint">Your account was made from a recipe link, so it shows only the recipes shared with you.${profile.upgradeAsk?"":" Want to see the whole cookbook?"}</p>
+  ${profile.upgradeAsk ? `<p><span class="pill wait">Asked for a full account ✓</span></p>` : `<button type="button" class="btn solid" id="up-ask">Ask for a full account</button>`}</div>` : "";
+const mayShareOne = () => feat("shareone") && isAdmin() && !viewingAs() && !offline && !!db;
+const mayShareOrAsk = () => mayShareOne() || (typeof mayShareAsk==="function" && mayShareAsk());
+const sharedTo = (x, u) => !!x && Array.isArray(x.sharedWith) && x.sharedWith.includes(u);
+let SHARED = [], SHARED_SUBS = [], unsubShared = null;
+function watchShared(){ if(unsubShared || !feat("shareone") || !db || !me || offline) return; const u = who(), parts = [];
+  if(isPublic()) parts.push(db.collection("recipes").where("sharedWith","array-contains",u).onSnapshot(s=>{ SHARED = s.docs.filter(d=>!d.data().deleted).map(d=>Object.assign(fromDoc(d.id,d.data()), {sharedWith:d.data().sharedWith||[]})); if(/^#(mine)?$/.test(location.hash||"#")) route(); }, ()=>{}));
+  if(!maySubsAll()) parts.push(db.collection("submissions").where("sharedWith","array-contains",u).onSnapshot(s=>{ SHARED_SUBS = s.docs.map(d=>Object.assign({id:d.id}, d.data())); if(/^#(mine)?$/.test(location.hash||"#")) route(); }, ()=>{}));
+  unsubShared = ()=>parts.forEach(f=>f()); }
+async function claimShareCode(){
+  const sc=store("gk-sharecode"); if(!sc || !feat("shareone") || !db || !me || offline || viewingAs() || !profile || profile.status!=="approved") return;
+  if(Date.now()-(sc.at||0) > 60*864e5){ store("gk-sharecode", null); return; }
+  try{ await db.collection("shareAccess").doc(sc.rid+"_"+me).set({rid:sc.rid, uid:me, code:sc.code, at:Date.now()}); store("gk-sharecode", null); await loadShareAccess(true);
+    sharedWant=sc.rid; if(location.hash.slice(1)!==sc.rid) location.hash=sc.rid; else route(); }catch(e){ store("gk-sharecode", null); }
+}
+async function loadShareAccess(force){ if(!feat("shareone") || !db || !me || offline || isTeam()) return; if(loadShareAccess.done && !force) return; loadShareAccess.done=true;
+  try{ const q=await db.collection("shareAccess").where("uid","==",who()).get();
+    const got=await Promise.all(q.docs.map(async d=>{ try{ const r=await db.collection("recipes").doc(d.data().rid).get(); return r.exists && !r.data().deleted ? fromDoc(r.id, r.data()) : null; }catch(e){ return null; } }));
+    got.filter(Boolean).forEach(r=>{ if(!SHARED.some(x=>x.id===r.id)) SHARED.push(r); });
+    if(got.some(Boolean) && /^#(mine)?$/.test(location.hash||"#")) route(); }catch(e){} }
+const newShareCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
+async function makeShareLink(rid){ const code=newShareCode(); await db.collection("shares").doc(code).set({rid, by:myName(), at:Date.now()}); return SITE+"?share="+code+"#"+rid; }
+function linkBox(url){ return `<div class="sh-link"><input type="text" readonly value="${esc(url)}" aria-label="Share link"><button type="button" class="btn sm" data-copylink="${esc(url)}">Copy</button>${navigator.share?`<button type="button" class="btn sm" data-sendlink="${esc(url)}">Send…</button>`:""}</div>
+  <p class="hint">Anyone with this link can ask to join and, once you let them in, gets a customer account that can read this recipe (read only).</p>`; }
+const mayShareAsk = () => feat("shareone") && myRole()==="employee" && !viewingAs() && !offline && !!db;
+const myShareAsk = rid => GOLIVE.find(g=>g.rid===rid && g.uid===who() && g.kind==="share" && (g.status==="open" || (g.status==="approved" && g.code && Date.now()-(g.decided||0) < 30*864e5)));
+const openShareAsks = () => isAdmin() && feat("shareone") ? GOLIVE.filter(g=>g.status==="open" && g.kind==="share").length : 0;
+function shareAsksHTML(){ const open=GOLIVE.filter(g=>g.status==="open" && g.kind==="share"); if(!open.length || !isAdmin() || !feat("shareone")) return "";
+  return `<div class="panel-a"><h3>Asked to share a recipe <span class="count">${open.length}</span></h3><p class="hint">Read only, just that recipe.</p>
+    <ul class="gl-list">${open.map(g=>{ const names=(g.to||"").split(",").filter(Boolean).map(u=>(members.find(m=>m.uid===u)||{}).name||"a member");
+      return `<li><div><a class="link" href="#${esc(g.rid)}">${esc(g.title||"")}</a><span class="hint">${esc(g.byName||"")} asks to share it${names.length?" with "+esc(andList(names)):""}${g.sec==="link"?`${names.length?" and":""} by a link (for someone without an account)`:""} · ${fmtDate(g.created)}</span></div>
+        <div class="dup-acts"><button type="button" class="btn sm solid" data-shq="${esc(g.id)}" data-shok="1">Share it</button><button type="button" class="btn sm" data-shq="${esc(g.id)}" data-shok="0">Don't</button></div></li>`; }).join("")}</ul></div>`; }
+function wireShareAsks(){
+  app.querySelectorAll("[data-shq]").forEach(b=>b.onclick=async()=>{ const g=GOLIVE.find(x=>x.id===b.dataset.shq); if(!g) return; const ok=b.dataset.shok==="1"; b.disabled=true;
+    try{ const up={status:ok?"approved":"declined", decided:Date.now(), decidedBy:myName()};
+      if(ok){ const uids=(g.to||"").split(",").filter(Boolean), r=findAny(g.rid);
+        if(uids.length){ const now=[...new Set([...((r&&r.sharedWith)||[]), ...uids])]; await db.collection("recipes").doc(g.rid).update({sharedWith:now});
+          notifyPeople(uids, "A recipe was shared with you", `“${g.title}” was shared with you.`, "#"+g.rid, "link"); }
+        if(g.sec==="link"){ const url=await makeShareLink(g.rid); up.code=url; } }
+      await db.collection("golive").doc(g.id).update(up); Object.assign(g, up);
+      if(ok) notifyPeople([g.uid], "Your share was approved", g.sec==="link" ? `The link for “${g.title}” is ready on the recipe.` : `“${g.title}” is shared now.`, "#"+g.rid, "link");
+      toast(ok?"Shared":"Not shared"); renderAcct(); const y=window.scrollY; route(); window.scrollTo(0,y); }
+    catch(e){ b.disabled=false; toast("Couldn't save. Check your connection."); } });
+}
+function sharePanel(slot, kind, x){
+  const pid="shp-"+newId(), cur=(x.sharedWith||[]).map(u=>{ const m=members.find(y=>y.uid===u); return {uid:u, name:m?m.name:"a member"}; });
+  const ask = !isAdmin();
+  slot.innerHTML=`<div class="panel-a gv-panel"><b>🔗 Share this recipe with…</b><p class="hint">They can read this recipe only (read only), even though it isn't public. Pick members by name or account number.${ask?" An admin approves it first.":""}</p>${giverPicker(pid, ask?[]:cur)}
+    ${kind==="rec"?`<label class="pub-row" style="margin-top:8px"><input type="checkbox" data-shlink><span>Also make a link for someone without an account</span></label>`:""}
+    <div class="sh-out"></div>
+    <div class="row"><button type="button" class="btn solid sm" data-shsave>${ask?"Ask an admin":"Save"}</button><button type="button" class="btn sm" data-shno>Cancel</button></div></div>`;
+  wireGiverPicker(pid); const box=document.getElementById(pid); box.querySelectorAll("[data-gadd]").forEach(b=>b.remove());
+  new MutationObserver(()=>box.querySelectorAll("[data-gadd]").forEach(b=>b.remove())).observe(box, {childList:true, subtree:true});
+  slot.querySelector("[data-shno]").onclick=()=>{ slot.innerHTML=""; };
+  slot.querySelector("[data-shsave]").onclick=async e=>{ e.target.disabled=true; const list=(pickedGivers(pid)||[]).filter(g=>g.uid), uids=[...new Set(list.map(g=>g.uid))], wantLink=!!(slot.querySelector("[data-shlink]")||{}).checked;
+    if(ask){ if(!uids.length && !wantLink){ e.target.disabled=false; toast("Pick someone, or tick the link."); return; }
+      try{ await db.collection("golive").doc().set({uid:me, byName:myName(), rid:x.id, title:x.t||"", status:"open", created:Date.now(), kind:"share", to:uids.join(","), sec:wantLink?"link":""});
+        notifyAdmin("Asked to share a recipe", `${myName()} asks to share “${x.t}”.`, "#admin-approval", "link"); slot.innerHTML=""; toast("Sent to an admin for approval"); }
+      catch(err){ e.target.disabled=false; toast("Couldn't send. Check your connection."); } return; }
+    try{ await db.collection(kind==="sub"?"submissions":"recipes").doc(x.id).update({sharedWith:uids});
+      if(wantLink){ const url=await makeShareLink(x.id); slot.querySelector(".sh-out").innerHTML=linkBox(url); x.sharedWith=uids; toast("Link made"); e.target.disabled=false; e.target.textContent="Done"; e.target.onclick=()=>{ slot.innerHTML=""; route(); }; return; }
+      const fresh=uids.filter(u=>!(x.sharedWith||[]).includes(u)); x.sharedWith=uids;
+      if(fresh.length) notifyPeople(fresh, "A recipe was shared with you", `${myName()} shared “${x.t}” with you.`, kind==="sub" ? "#mysub-"+x.id : "#"+x.id, "link");
+      slot.innerHTML=""; toast(uids.length ? `Shared with ${uids.length} ${uids.length===1?"person":"people"}` : "Not shared with anyone now"); route(); }
+    catch(err){ e.target.disabled=false; toast("Couldn't save. Check your connection."); } };
+}
+// saopen: from Search everywhere, a recipe that isn't in the cookbook (waiting, declined, in the Recycle bin) opens
+// by itself; “Go to …” takes you to its inbox only if you want, and ← Back returns to the search where you were
+function allSearchView(id){
+  const o = allSearchItems().find(y=>y.x.id===id);
+  if(!o){ app.innerHTML=`<section class="wrap"><div class="empty">This recipe isn't there anymore. <a class="link" href="#search-all">Back to Search everywhere</a></div></section>`; return; }
+  const x = o.x, pv = o.kind==="bin" ? Object.assign({}, x, {s:(()=>{ try{ return toDoc(x).s; }catch(e){ return []; } })()}) : x;
+  const by = [x.by?creditText(x.by):"", feat("givers")&&giversText(x)?giversText(x):"", o.from?`Sent by ${o.from}`:""].filter(Boolean).join(" · ");
+  app.innerHTML = `<section class="wrap admin">
+    <button type="button" class="back linkbtn" id="sav-back">← Back to the search</button>
+    <div class="section-head" style="margin-top:14px"><h2>${noChip(x)} ${esc((x.t||"Untitled").replace(/^Untitled: /,""))}</h2><p>${esc(x.c||"")}</p></div>
+    <div class="panel-a"><p><span class="pill wait">📍 ${esc(o.where)}</span>${by?` <span class="hint">${esc(by)}</span>`:""}</p>
+      <div class="pv">${previewHTML(pv)}</div>
+      ${mayShareOne()&&(o.kind==="sub")?`<p class="hint" style="margin-top:10px">${(x.sharedWith||[]).length?`🔗 Shared with ${esc(andList(x.sharedWith.map(u=>(members.find(m=>m.uid===u)||{}).name||"a member")))}`:""}</p>`:""}
+      <div class="row" style="margin-top:12px">${mayShareOne()&&o.kind==="sub"?`<button type="button" class="btn" data-share-sub="${esc(x.id)}">🔗 Share with someone (read only)</button>`:""}${mayShareOne()&&o.kind!=="sub"&&o.kind!=="declined"&&o.kind!=="bin"&&!pubVisible(x)?`<button type="button" class="btn" data-share-rec="${esc(x.id)}">🔗 Share with someone (read only)</button>`:""}<a class="btn" href="${esc(o.box||"#search-all")}">Go to ${esc(o.kind==="bin"?"the Recycle bin":o.kind==="declined"?"Declined":o.where.replace(/^(New recipe|Suggested change) · /,""))}</a></div></div>
+  </section>`;
+  document.getElementById("sav-back").onclick=()=>{ if(history.length>1) history.back(); else location.hash="search-all"; };
 }
 function allSearchPage(term){
   if(feat("searchall2")) return allSearchPage2(term);
@@ -4683,7 +4803,7 @@ function openMenu(confirming){
   const m=document.createElement("div"); m.className="menu"; m.setAttribute("role","menu");
   // Grouped and short: tools that live on the home page or the bottom bar aren't repeated here
   const item = (href,label,n,hot) => `<a href="${href}" role="menuitem">${label} <span class="n${hot?" hot":""}">${n||""}</span></a>`;
-  const waitSubs = pendingSubs().length+pendingPhotos.length+openMoves(), mp = members.filter(x=>x.status==="pending").length;
+  const waitSubs = pendingSubs().length+pendingPhotos.length+openMoves(), mp = members.filter(x=>x.status==="pending" || (feat("shareone") && x.status==="approved" && x.linkOnly && x.upgradeAsk)).length;
   const manage = [
     isAdmin() ? item("#admin","Members", mp?mp+" waiting":"", mp) : may("members") ? item("#admin","People asking to join", mp?mp+" waiting":"", mp) : "",
     (isAdmin()||may("activity"))&&recipesOnline ? item("#activity","Activity") : "",
@@ -4748,7 +4868,7 @@ const withHistory = (rec, base, action, by) => { rec.history = [...((base&&base.
 const historyLines = r => (r.history||[]).slice(-6).map(h=>h.a==="moved" ? `Moved here${h.from?" from "+h.from:""} by ${h.by} on ${fmtDate(h.at)}` : `${h.a==="added"?"Added":"Changed"} by ${h.by} on ${fmtDate(h.at)}`);
 const toDoc = r => ({pub: r.pub===undefined ? pubDefault(r.c) : !!r.pub, ...(r.snackKind?{snackKind:r.snackKind}:{}), ...(r.creditUid?{creditUid:r.creditUid}:{}), ...(r.giver?{giver:r.giver}:{}), ...(r.ownerUid?{ownerUid:r.ownerUid}:{}), ...(Array.isArray(r.givers)?{givers:r.givers, creditUids:r.givers.map(g=>g.uid).filter(Boolean)}:{}), ...(Array.isArray(r.meals)?{meals:r.meals}:{}), ...(Array.isArray(r.dish)?{dish:r.dish}:{}), ...(r.pesach?{pesach:true}:{}), ...(r.priv?{priv:true}:{}), ...(Array.isArray(r.also)?{also:r.also.filter(x=>x&&x!==r.c)}:{}), c:r.c, t:r.t, by:r.by||"", n:r.n||"", pre:r.pre||[], kind:r.kind||"", time:r.time||"", serves:r.serves||"", sec:r.sec||"", ...(r.no?{no:r.no}:{}), ...(r.code?{code:r.code}:{}), ord:r.ord||0, deleted:false, updated:Date.now(), ...(r.history?{history:r.history}:{}),
   s:r.s.map(([ing,h,items])=>({k:ing?"ing":"step", h:h||"", items:items}))});
-const fromDoc = (id,d) => ({id, pub: d.pub===undefined ? undefined : !!d.pub, ...(d.snackKind?{snackKind:d.snackKind}:{}), ...(d.creditUid?{creditUid:d.creditUid}:{}), ...(d.giver?{giver:d.giver}:{}), ...(d.ownerUid?{ownerUid:d.ownerUid}:{}), ...(Array.isArray(d.givers)?{givers:d.givers}:{}), ...(Array.isArray(d.meals)?{meals:d.meals}:{}), ...(Array.isArray(d.dish)?{dish:d.dish}:{}), ...(d.pesach?{pesach:true}:{}), ...(d.priv?{priv:true}:{}), ...(d.hu?{hu:true}:{}), ...(Array.isArray(d.also)&&d.also.length?{also:d.also}:{}), c:d.c, t:d.t, by:d.by||"", n:d.n||undefined, pre:d.pre, kind:d.kind||"", time:d.time||"", serves:d.serves||"", sec:d.sec||"", no:d.no||0, code:d.code||"", ord:d.ord||0, cover:d.cover||"", coverPhoto:d.coverPhoto||"", history:d.history||[], rv:d.rv||"", rvNote:d.rvNote||"", rvNoteBy:d.rvNoteBy||"", rvBy:d.rvBy||"", rvUids:d.rvUids||[], rvAsk:d.rvAsk||[], rvLog:d.rvLog||[], oldCodes:d.oldCodes||[], kosherPub:d.kosherPub, kosherFrom:d.kosherFrom||"",
+const fromDoc = (id,d) => ({id, pub: d.pub===undefined ? undefined : !!d.pub, ...(d.snackKind?{snackKind:d.snackKind}:{}), ...(d.creditUid?{creditUid:d.creditUid}:{}), ...(d.giver?{giver:d.giver}:{}), ...(d.ownerUid?{ownerUid:d.ownerUid}:{}), ...(Array.isArray(d.sharedWith)&&d.sharedWith.length?{sharedWith:d.sharedWith}:{}), ...(Array.isArray(d.givers)?{givers:d.givers}:{}), ...(Array.isArray(d.meals)?{meals:d.meals}:{}), ...(Array.isArray(d.dish)?{dish:d.dish}:{}), ...(d.pesach?{pesach:true}:{}), ...(d.priv?{priv:true}:{}), ...(d.hu?{hu:true}:{}), ...(Array.isArray(d.also)&&d.also.length?{also:d.also}:{}), c:d.c, t:d.t, by:d.by||"", n:d.n||undefined, pre:d.pre, kind:d.kind||"", time:d.time||"", serves:d.serves||"", sec:d.sec||"", no:d.no||0, code:d.code||"", ord:d.ord||0, cover:d.cover||"", coverPhoto:d.coverPhoto||"", history:d.history||[], rv:d.rv||"", rvNote:d.rvNote||"", rvNoteBy:d.rvNoteBy||"", rvBy:d.rvBy||"", rvUids:d.rvUids||[], rvAsk:d.rvAsk||[], rvLog:d.rvLog||[], oldCodes:d.oldCodes||[], kosherPub:d.kosherPub, kosherFrom:d.kosherFrom||"",
   s:(d.s||[]).map(x=>[x.k==="ing"?1:0, x.h||"", x.items||[]])});
 // Recipes are listed A to Z by category, then by recipe code (101001, 101002…); any without a code go after, A to Z by name.
 const sortName = r => r.t.replace(/^Untitled:\s*/,"").replace(/^[^A-Za-z0-9]+/,"");
@@ -4757,7 +4877,7 @@ function sortRecipes(list){
     || sortName(a).localeCompare(sortName(b), undefined, {sensitivity:"base", numeric:true}));
 }
 let NK = [];   // recipes in the Not kosher inbox: hidden from the cookbook until they move out of it
-const findAny = id => RECIPES.find(x=>x.id===id) || (isAdmin()||may("kosher") ? NK.find(x=>x.id===id) : undefined);
+const findAny = id => RECIPES.find(x=>x.id===id) || (isAdmin()||may("kosher") ? NK.find(x=>x.id===id) : undefined) || (feat("shareone") ? SHARED.find(x=>x.id===id) : undefined);
 const mayNK = () => feat("nk") && (isAdmin() || may("kosher"));
 let RAW_RECIPES = [];
 let BIN = [];   // deleted recipes: the Recycle bin
@@ -4773,7 +4893,23 @@ function setRecipes(list){
 // public recipes. When a recipe becomes public or team only, its photos follow (done by whoever may approve photos).
 let photoPubSeen = null;
 const photoPubOf = r => !!r && !r.deleted && pubVisible(r) && !isPriv(r);
+// photopubfix: the marks fix themselves. Once per visit, when an admin's app has the recipes, every approved photo is
+// checked against its recipe and any wrong mark is fixed (not only changes seen while the app was open); and moving a
+// recipe into or out of Private, Grandma's Hungarian Recipes or Not kosher fixes that recipe's photos at once.
+let photoPubChecked = false;
+async function checkAllPhotoPub(){
+  if(photoPubChecked || !feat("photopubfix") || !isAdmin() || !db || offline || !recipesOnline) return; photoPubChecked = true;
+  try{ const byId = new Map(RAW_RECIPES.map(r=>[r.id, r])), q = await db.collection("photos").where("status","==","approved").get();
+    const wrong = q.docs.filter(d=>{ const r=byId.get(d.data().recipeId); return d.data().pub !== photoPubOf(r); });
+    for(let i=0;i<wrong.length;i+=20) await Promise.all(wrong.slice(i,i+20).map(d=>db.collection("photos").doc(d.id).update({pub:photoPubOf(byId.get(d.data().recipeId))}).catch(()=>{})));
+  }catch(e){ photoPubChecked = false; } }
+async function fixPhotoPubOf(r){
+  if(!feat("photopubfix") || !r || !db || offline || isPublic() || !may("review")) return;
+  const v = photoPubOf(r);
+  try{ const q=await db.collection("photos").where("recipeId","==",r.id).get();
+    await Promise.all(q.docs.filter(d=>d.data().pub!==v).map(d=>db.collection("photos").doc(d.id).update({pub:v}))); }catch(e){} }
 function syncPhotoPub(){
+  checkAllPhotoPub();
   if(!db || offline || !recipesOnline || isPublic() || !may("review")) return;
   const now = new Map(RAW_RECIPES.map(r=>[r.id, photoPubOf(r)]));
   if(!photoPubSeen){ photoPubSeen = now; return; }
@@ -4800,6 +4936,7 @@ function watchRecipes(){
     const d = s.exists ? s.data() : {}; PUB = {allow:d.allow||{}, cats:d.cats||{}};
     if(state==="approved" && !document.querySelector(".editor, .prof-head, .prof-page, .settings, #rqform, .tools-page, #td-new:focus, #mvbox, .imp-list, .newcat, .dlpick")) route();
   }, ()=>{});
+  if(isLinkOnly()){ recipesOnline=true; setRecipes([]); return; }
   const pubOnly = isPublic();
   unsubRecipes = (pubOnly ? db.collection("recipes").where("pub","==",true) : db.collection("recipes")).onSnapshot(s=>{
     onlineIds = new Set(s.docs.map(d=>d.id));
@@ -5219,7 +5356,7 @@ const INBOXES = [["proof","Need to proofread","proofread"],["approve","For appro
 const mayInboxes = () => may("proofread") || may("review") || may("release");
 const inboxCount = st => st==="hu" ? (mayHu() ? rvIn("hu").length + (feat("scanto")?inStage("hu").length:0) : 0) : st==="yoely" ? (mayYoely() ? rvIn("yoely").length + (feat("scanto")?inStage("yoely").length:0) : 0) : st==="kosher" ? (mayNK() ? rvIn("kosher").length + (feat("scanto")?inStage("kosher").length:0) : 0) : st==="proof" ? (may("proofread") ? inStage("proof").length + rvIn("proof").length : 0)
   : st==="approve" ? (may("review") ? inStage("approve").length + rvIn("approve").length : 0)
-  : st==="admin" ? (isAdmin() ? pendingPhotos.length + openMoves() + openGolive() + openDeletes() : (may("moverec")?openMoves():0) + (may("pub")?openGolive():0))
+  : st==="admin" ? (isAdmin() ? pendingPhotos.length + openMoves() + openGolive() + openDeletes() + openShareAsks() : (may("moverec")?openMoves():0) + (may("pub")?openGolive():0))
   : (may("release") ? inStage("release").length + rvIn("release").length : 0);
 const INBOX_NAME = {get yoely(){ return YO(); }, hu:HU_NAME, kosher:"Not kosher", proof:"Need to proofread", approve:"For approval", release:"Ready to release"};
 // Yoely: an inbox before the three steps. Nothing goes there by itself; admins and employees allowed to use it put a recipe there.
@@ -5401,7 +5538,8 @@ function inboxSteps(stage){
 // Move a cookbook recipe through the inboxes
 async function setRv(r, data, msg){
   if(previewBlocked()) return false;
-  try{ await db.collection("recipes").doc(r.id).update(data); Object.assign(r, data); if(feat("nk")) setRecipes([...RAW_RECIPES.filter(x=>x.id!==r.id), r]); toast(msg); renderAcct(); return true; }
+  try{ await db.collection("recipes").doc(r.id).update(data); Object.assign(r, data); if(feat("nk")) setRecipes([...RAW_RECIPES.filter(x=>x.id!==r.id), r]); toast(msg); renderAcct();
+    if("pub" in data || "priv" in data || "rv" in data) fixPhotoPubOf(r); return true; }
   catch(e){ toast("Couldn't save. Check your connection."); return false; }
 }
 // A move from one inbox to the next: logged with who did it, and anyone who asked for it counts as having moved it too
@@ -5765,10 +5903,10 @@ function adminApprovalPage(){
   app.innerHTML=`<section class="wrap admin inbox">
     <div class="section-head" style="margin-top:28px"><h2>Needs admin approval</h2><p>${n} waiting</p></div>
     <p class="hint" style="margin:-6px 0 12px">Everything that needs an admin's OK before it happens: moving a recipe to another category, photos people sent, and requests to go public.</p>
-    ${movesHTML()}${deletesHTML()}${photoReviewHTML()}${goliveHTML()}
+    ${movesHTML()}${deletesHTML()}${shareAsksHTML()}${photoReviewHTML()}${goliveHTML()}
     ${n?"":`<div class="panel-a"><p class="hint mempty">Nothing waiting for an admin.</p></div>`}
   </section>`;
-  bindPhotoReview(); wireMoves(); wireDeletes(); wireGolive();
+  bindPhotoReview(); wireMoves(); wireDeletes(); wireShareAsks(); wireGolive();
 }
 const mayFix = r => feat("fixlink") ? may("edit") && !offline && recipesOnline : may("edit") || mayPublish();
 function recipeInbox(stage){
@@ -5949,12 +6087,12 @@ const waitCard = x => card(Object.assign(subAsRecipe(x), {cover:""})).replace(/h
   .replace('<div class="rc-body">', `<div class="rc-body"><div class="sa-where">⏳ Not published yet · in ${esc(waitWhere(x))}</div>`);
 const waitBlock = (L, title) => L.length ? `<div class="section-head" style="margin-top:22px"><h2 style="font-size:22px">${title}</h2><p>Only you see ${L.length===1?"it":"them"} until ${L.length===1?"it's":"they're"} approved</p></div><div class="grid">${L.map(waitCard).join("")}</div>` : "";
 function mySubPage(id){
-  const x = [...subs, ...creditSubs].find(y=>y.id===id && (y.uid===who() || y.creditUid===who() || creditedTo(y, who())));
+  const x = [...subs, ...creditSubs, ...SHARED_SUBS].find(y=>y.id===id && (y.uid===who() || y.creditUid===who() || creditedTo(y, who()) || sharedTo(y, who())));
   if(!x){ app.innerHTML=`<section class="wrap"><div class="empty">This recipe isn't waiting anymore. <a class="link" href="#mine">My recipes</a></div></section>`; return; }
   app.innerHTML = `<section class="wrap admin">
     <a class="back" href="#mine">← My recipes</a>
     <div class="section-head" style="margin-top:14px"><h2>${esc(x.t||"Untitled")}</h2><p>${esc(x.c||"")}</p></div>
-    ${x.uid!==who()?`<p class="hint">${esc(x.byName||"Someone")} added this recipe and credited it to you.</p>`:""}
+    ${x.uid!==who()?`<p class="hint">${sharedTo(x, who()) && !creditedTo(x, who()) && x.creditUid!==who() ? `🔗 Shared with you · read only.` : `${esc(x.byName||"Someone")} added this recipe and credited it to you.`}</p>`:""}
     <div class="panel-a"><p><span class="pill wait">⏳ Not published yet</span> It's in <b>${esc(waitWhere(x))}</b>. Nobody else sees it in the cookbook until it's approved.</p>
       <div class="pv">${previewHTML(x)}</div></div></section>`;
 }
@@ -5976,6 +6114,8 @@ function minePage(){
       return cw.length||cr.length ? `<div class="section-head" style="margin-top:24px"><h2 style="font-size:22px">Credited to you</h2><p>Recipes someone added with your name</p></div>
       <div class="grid">${cr.map(card).join("")}${cw.map(waitCard).join("")}</div>` : ""; })() : ""}
     ${feat("givers") ? `<div id="cred-photos"></div>` : ""}
+    ${feat("shareone") && (SHARED.length || SHARED_SUBS.length) ? `<div class="section-head" style="margin-top:24px"><h2 style="font-size:22px">Shared with you</h2><p>Read only</p></div>
+      <div class="grid">${SHARED.map(card).join("")}${SHARED_SUBS.filter(x=>x.status==="pending").map(waitCard).join("")}</div>` : ""}
   </section>`;
   credPhotos();
   app.querySelectorAll("[data-withdraw]").forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await db.collection("submissions").doc(b.dataset.withdraw).delete(); toast("Recipe withdrawn"); }catch(e){ b.disabled=false; toast("Couldn't withdraw. Check your connection."); } });
@@ -8561,6 +8701,15 @@ function route(){ setBack(); if(guideOn && location.hash.slice(1)!==guideOn.r.id
 }
 var KEEP = {y:{}, cur:"", prev:""};
 document.addEventListener("click", e=>{
+  if(e.target.id==="up-ask"){ askUpgrade(e.target); return; }
+  const sr=e.target.closest && e.target.closest("[data-share-rec],[data-share-sub]");
+  const cl=e.target.closest && e.target.closest("[data-copylink],[data-sendlink]");
+  if(cl){ const u=cl.dataset.copylink||cl.dataset.sendlink; if(cl.dataset.sendlink && navigator.share){ navigator.share({title:"A recipe from Gitty's Kitchen", url:u}).catch(()=>{}); }
+    else { (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(()=>toast("Link copied")).catch(()=>{ const i=cl.parentElement.querySelector("input"); if(i){ i.select(); document.execCommand("copy"); toast("Link copied"); } }); } return; }
+  if(sr && mayShareOrAsk()){ const isSub=!!sr.dataset.shareSub, x=isSub ? subs.find(y=>y.id===sr.dataset.shareSub) : findAny(sr.dataset.shareRec);
+    let slot=document.getElementById("share-slot"); if(!slot){ slot=document.createElement("div"); slot.id="share-slot"; const host=document.querySelector("#app .rhead, #app section.wrap"); (host||app).prepend(slot); }
+    if(typeof setRecipeMenu==="function") try{ setRecipeMenu(false); }catch(x2){}
+    if(x){ sharePanel(slot, isSub?"sub":"rec", x); slot.scrollIntoView({block:"nearest"}); } return; }
   const br=e.target.closest && e.target.closest("[data-gvrec]");
   if(br && mayGive()){ const r=RECIPES.find(x=>x.id===br.dataset.gvrec); if(!mayGiveOn(r)) return; const slot=document.getElementById("gv-slot-rec"); if(!r||!slot) return;
     giverPanel(slot, giversOf(r), async gl=>{ await db.collection("recipes").doc(r.id).update({givers:gl, creditUids:gl.map(g=>g.uid).filter(Boolean), giver:"", creditUid:"", updated:Date.now()}); tellCredited(giversOf(r), gl, r.t, "#"+r.id); }); return; }
@@ -8594,6 +8743,7 @@ function routePage(){
   if(h==="admin" && isAdmin()){ q.value=""; adminPage(); window.scrollTo(0,0); return; }
   if(h==="public" && (isAdmin()||may("portal")||may("pub"))){ q.value=""; publicPage(); window.scrollTo(0,0); return; }
   if(h==="activity" && (isAdmin()||may("activity"))){ q.value=""; activityPage(); window.scrollTo(0,0); return; }
+  if(h.startsWith("sa-view-") && mayAllSearch() && feat("saopen")){ q.value=""; allSearchView(h.slice(8)); window.scrollTo(0,0); return; }
   if(h==="search-all" && mayAllSearch()){ const t=q.value; if(!t){ allSearchPage2.cat=""; if(KEEP.cur!=="#search-all") allSearchPage2.off=new Set(); } if(!feat("searchall2")) q.value=""; allSearchPage(t); window.scrollTo(0,0); return; }
   if(h==="bin" && mayBin()){ q.value=""; binPage(); window.scrollTo(0,0); return; }
   if(h==="dupes" && (isAdmin()||may("del"))){ q.value=""; dupesPage(); window.scrollTo(0,0); return; }

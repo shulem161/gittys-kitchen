@@ -634,6 +634,42 @@ await check("…but someone else can't", assertFails(getDoc(doc(as('cred2'), 'su
 await check('the team can read the people list for the picker', assertSucceeds(getDoc(doc(as('gvemp'), 'meta', 'people'))));
 await check("…customers can't", assertFails(getDoc(doc(PUB, 'meta', 'people'))));
 
+// One recipe shared to read (4.97)
+await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+  await setDoc(doc(d, 'recipes', 'r-shr'), { c: 'Cakes', t: 'Shared cake', pub: false, rv: 'yoely', s: [], sharedWith: ['cred1'] });
+  await setDoc(doc(d, 'submissions', 's-shr'), { uid: 'adm', status: 'pending', stage: 'proof', t: 'Shared new', c: 'Cakes', sharedWith: ['cred1'] }); });
+await check('a customer can read a recipe shared with them, even if it is not public', assertSucceeds(getDoc(doc(as('cred1'), 'recipes', 'r-shr'))));
+await check('…and list the ones shared with them', assertSucceeds(getDocs(query(collection(as('cred1'), 'recipes'), where('sharedWith', 'array-contains', 'cred1')))));
+await check("…but can't change it", assertFails(updateDoc(doc(as('cred1'), 'recipes', 'r-shr'), { t: 'X' })));
+await check("another customer can't read it", assertFails(getDoc(doc(as('cred2'), 'recipes', 'r-shr'))));
+await check('a waiting recipe shared with someone can be read by them', assertSucceeds(getDoc(doc(as('cred1'), 'submissions', 's-shr'))));
+await check("…but not changed", assertFails(updateDoc(doc(as('cred1'), 'submissions', 's-shr'), { t: 'X' })));
+await check('an admin can share a recipe', assertSucceeds(updateDoc(doc(ADM, 'recipes', 'r-shr'), { sharedWith: ['cred1', 'cred2'] })));
+await check("an employee can't share one", assertFails(updateDoc(doc(as('gvemp'), 'recipes', 'r-shr'), { sharedWith: ['gvemp'] })));
+
+// Share links and employees asking (4.97)
+await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+  await setDoc(doc(d, 'recipes', 'r-lnk'), { c: 'Cakes', t: 'Linked cake', pub: false, s: [] });
+  await setDoc(doc(d, 'recipes', 'r-lnk2'), { c: 'Cakes', t: 'Other cake', pub: false, s: [] }); });
+await check('an admin can make a share link', assertSucceeds(setDoc(doc(ADM, 'shares', 'code1234abcd'), { rid: 'r-lnk', by: 'Adm', at: 1 })));
+await check("an employee can't make one", assertFails(setDoc(doc(as('gvemp'), 'shares', 'code9999zzzz'), { rid: 'r-lnk', by: 'E', at: 1 })));
+await check("before using the link, a customer can't read the recipe", assertFails(getDoc(doc(as('cred2'), 'recipes', 'r-lnk'))));
+await check('a customer with the link can claim it', assertSucceeds(setDoc(doc(as('cred2'), 'shareAccess', 'r-lnk_cred2'), { rid: 'r-lnk', uid: 'cred2', code: 'code1234abcd', at: 1 })));
+await check('…and then read that recipe', assertSucceeds(getDoc(doc(as('cred2'), 'recipes', 'r-lnk'))));
+await check("…but not use the code for another recipe", assertFails(setDoc(doc(as('cred2'), 'shareAccess', 'r-lnk2_cred2'), { rid: 'r-lnk2', uid: 'cred2', code: 'code1234abcd', at: 1 })));
+await check("…or read the other recipe", assertFails(getDoc(doc(as('cred2'), 'recipes', 'r-lnk2'))));
+await check("…or change the recipe", assertFails(updateDoc(doc(as('cred2'), 'recipes', 'r-lnk'), { t: 'X' })));
+await check("a made-up code doesn't work", assertFails(setDoc(doc(as('cred1'), 'shareAccess', 'r-lnk2_cred1'), { rid: 'r-lnk2', uid: 'cred1', code: 'nonexistent99', at: 1 })));
+await check('an employee can ask to share a recipe', assertSucceeds(setDoc(doc(as('gvemp'), 'golive', 'gl-share1'), { uid: 'gvemp', byName: 'E', rid: 'r-lnk2', title: 'Other cake', status: 'open', created: 1, kind: 'share', to: 'cred1', sec: 'link' })));
+
+// Link-only accounts (4.97)
+await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'users', 'lonly'), { name: 'Link Only', status: 'approved', role: 'public', linkOnly: true, created: 1, favs: [] }); });
+await check("a link-only account can't read public recipes", assertFails(getDoc(doc(as('lonly'), 'recipes', 'r-pub'))));
+await check('…can ask for a full account', assertSucceeds(updateDoc(doc(as('lonly'), 'users', 'lonly'), { upgradeAsk: 5 })));
+await check("…but can't upgrade itself", assertFails(updateDoc(doc(as('lonly'), 'users', 'lonly'), { linkOnly: false })));
+await check('an admin can upgrade it to a customer', assertSucceeds(updateDoc(doc(ADM, 'users', 'lonly'), { linkOnly: false, upgradeAsk: 0, role: 'public' })));
+await check('…and then it reads public recipes', assertSucceeds(getDoc(doc(as('lonly'), 'recipes', 'r-pub'))));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
