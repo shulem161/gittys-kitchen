@@ -95,6 +95,7 @@ button{font:inherit;color:inherit}
 .im-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.im-row .im-why{flex:1;min-width:200px}
 .ed-also{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.also-c{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:14px;cursor:pointer;background:var(--paper)}
 .also-c:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}.also-c[hidden]{display:none}.also-new{display:inline-flex;gap:6px}.also-new input{width:150px}
+.sh-mk{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:10px}
 .sh-link{display:flex;gap:6px;margin-top:8px}.sh-link input{flex:1;min-width:0;font-size:13px}
 .gv{position:relative;display:flex;flex-direction:column;gap:6px}.gv-chips{display:flex;flex-wrap:wrap;gap:6px}.gv-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 12px;font-size:14px}.gv-chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}.gv-chip button{border:0;background:none;cursor:pointer;font-size:13px;color:inherit}.gv-sug{position:absolute;top:100%;left:0;right:0;z-index:20;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;max-height:260px;overflow:auto}.gv-sug[hidden]{display:none}.gv-sug button{text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit}.gv-sug button:hover{background:var(--accent-soft)}.gv-sug small{opacity:.7}.gv-edit{font-size:14px;margin-top:4px}.gv-panel{margin-top:8px}.gv-panel .row{margin-top:8px}
 .sa-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sa-pick b{margin-right:4px}
@@ -1494,7 +1495,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "4.97";
+const WEB_VERSION = "4.98";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1549,6 +1550,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["sainbox","4.98","2026-11-30","Search everywhere opens a recipe in its own inbox","In Search everywhere, a recipe that's waiting, declined or in the Recycle bin opens in its own inbox page – the same way it looks there, with the same buttons you have in that inbox (Cleared, Edit, Decline, Move to…, Restore) – showing just that recipe. “Show the whole inbox” shows everything in it, and “← Back to the search” goes back. The share panel has a “🔗 Make a link to send” button right at the top (for any recipe that isn't public, also one still waiting): it makes the link at once, ready to copy or send to anyone – even someone without an account, who joins with it and sees only that recipe.",false],
   ["shareone","4.97","2026-11-29","Share one recipe with someone (read only)","On a recipe that isn't public – in an inbox, Private, Grandma's Hungarian Recipes, Not kosher or team only – there's “🔗 Share with someone (read only)” in the ⋮ menu; in Search everywhere it's on recipes still waiting too. Pick members by name or account number, and/or make a link for someone without an account: they ask to join with it and, once you let them in, their customer account can read that recipe. Admins share right away; when an employee shares, it goes to Needs admin approval first, and once approved, the employee gets the link on the recipe. Someone who joins from a link gets a link-only account: it shows only the recipes shared with them, and they can tap “Ask for a full account” – you get an alert, and in Members (“🔗 Link-only accounts”) you make them a customer or an employee. They get a notice and can read just that recipe, read only, under “Shared with you” on their home page and in My recipes. They can't change it unless you give them that inbox. Looking at the app as that person shows it the same way. The recipe says who it's shared with, and you can take anyone off.",false],
   ["photopubfix","4.96","2026-11-29","Photo marks fix themselves","From the weekly check-up: each dish photo is marked with whether its recipe is public (so customers only get photos of public recipes). Now those marks fix themselves: once each time an admin opens the app, every approved photo is checked against its recipe and any wrong mark is corrected, and moving a recipe into or out of Private, Grandma's Hungarian Recipes or Not kosher corrects its photos right away (when the person moving it may approve photos). Nothing looks different.",false],
   ["saopen","4.95","2026-11-29","Search everywhere opens the recipe itself","In Search everywhere, tapping a recipe that's waiting in an inbox, declined or in the Recycle bin opens that recipe by itself, saying where it is, instead of jumping to the whole inbox. “Go to …” takes you to its inbox if you want, and “← Back to the search” returns to the search where you were. Recipes in the cookbook open as always.",false],
@@ -3721,13 +3723,13 @@ function allSearchItems(){
   const recWhere = r => r.rv ? (INBOX_NAME[boxOf(r.rv, r)] || r.rv) : "Cookbook" + (pubVisible(r) ? "" : " (team only)");
   RECIPES.forEach(r=>out.push({x:r, where:recWhere(r), href:"#"+r.id, kind:r.rv?"inbox":"book"}));
   if(recipesOnline){ NK.forEach(r=>out.push({x:r, where:"Not kosher", href:"#"+r.id, kind:"inbox"}));
-    BIN.forEach(r=>out.push({x:r, where:"Recycle bin", href:feat("saopen")?"#sa-view-"+r.id:"#bin", kind:"bin", box:"#bin"})); }
+    BIN.forEach(r=>out.push({x:r, where:"Recycle bin", href:feat("sainbox")?"#sa-open-"+r.id:feat("saopen")?"#sa-view-"+r.id:"#bin", kind:"bin", box:"#bin"})); }
   subs.forEach(x=>{ if(x.status==="approved") return;
     const ed = x.editOf ? findAny(x.editOf) : null, t = (x.t||"") + (ed ? "" : "");
     const where = x.status==="rejected" ? "Declined" : (INBOX_NAME[boxOf(stageOf(x), x)] || "Waiting");
     out.push({x:Object.assign({}, x, {t}), where: (x.editOf ? "Suggested change · " : "New recipe · ") + where,
       box: x.status==="rejected" ? "#declined" : "#"+boxOf(stageOf(x), x),
-      href: feat("saopen") ? "#sa-view-"+x.id : x.status==="rejected" ? "#declined" : "#"+boxOf(stageOf(x), x), kind: x.status==="rejected" ? "declined" : "sub", from:x.byName||""}); });
+      href: feat("sainbox") ? "#sa-open-"+x.id : feat("saopen") ? "#sa-view-"+x.id : x.status==="rejected" ? "#declined" : "#"+boxOf(stageOf(x), x), kind: x.status==="rejected" ? "declined" : "sub", from:x.byName||""}); });
   out.forEach(o=>o.h=hay(o.x)); return out;
 }
 // searchall2: Search everywhere looks like the rest of the app – you type in the search bar at the top (the top bar and
@@ -3798,16 +3800,20 @@ function watchShared(){ if(unsubShared || !feat("shareone") || !db || !me || off
 async function claimShareCode(){
   const sc=store("gk-sharecode"); if(!sc || !feat("shareone") || !db || !me || offline || viewingAs() || !profile || profile.status!=="approved") return;
   if(Date.now()-(sc.at||0) > 60*864e5){ store("gk-sharecode", null); return; }
-  try{ await db.collection("shareAccess").doc(sc.rid+"_"+me).set({rid:sc.rid, uid:me, code:sc.code, at:Date.now()}); store("gk-sharecode", null); await loadShareAccess(true);
+  const sub = /^mysub-/.test(sc.rid), rid = sc.rid.replace(/^mysub-/,"");
+  try{ await db.collection("shareAccess").doc(rid+"_"+me).set({rid, uid:me, code:sc.code, at:Date.now(), ...(sub?{kind:"sub"}:{})}); store("gk-sharecode", null); await loadShareAccess(true);
     sharedWant=sc.rid; if(location.hash.slice(1)!==sc.rid) location.hash=sc.rid; else route(); }catch(e){ store("gk-sharecode", null); }
 }
 async function loadShareAccess(force){ if(!feat("shareone") || !db || !me || offline || isTeam()) return; if(loadShareAccess.done && !force) return; loadShareAccess.done=true;
   try{ const q=await db.collection("shareAccess").where("uid","==",who()).get();
-    const got=await Promise.all(q.docs.map(async d=>{ try{ const r=await db.collection("recipes").doc(d.data().rid).get(); return r.exists && !r.data().deleted ? fromDoc(r.id, r.data()) : null; }catch(e){ return null; } }));
+    const got=await Promise.all(q.docs.map(async d=>{ try{ if(d.data().kind==="sub"){ const x=await db.collection("submissions").doc(d.data().rid).get();
+        if(x.exists && !SHARED_SUBS.some(y=>y.id===x.id)) SHARED_SUBS.push(Object.assign({id:x.id}, x.data(), {sharedWith:[who()]})); return null; }
+      const r=await db.collection("recipes").doc(d.data().rid).get(); return r.exists && !r.data().deleted ? fromDoc(r.id, r.data()) : null; }catch(e){ return null; } }));
     got.filter(Boolean).forEach(r=>{ if(!SHARED.some(x=>x.id===r.id)) SHARED.push(r); });
-    if(got.some(Boolean) && /^#(mine)?$/.test(location.hash||"#")) route(); }catch(e){} }
+    if(/^#(mine)?$/.test(location.hash||"#") || /^#mysub-/.test(location.hash)) route(); }catch(e){} }
 const newShareCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
-async function makeShareLink(rid){ const code=newShareCode(); await db.collection("shares").doc(code).set({rid, by:myName(), at:Date.now()}); return SITE+"?share="+code+"#"+rid; }
+async function makeShareLink(rid, kind){ const code=newShareCode(), sub = kind==="sub";
+  await db.collection("shares").doc(code).set({rid, by:myName(), at:Date.now(), ...(sub?{kind:"sub"}:{})}); return SITE+"?share="+code+"#"+(sub?"mysub-":"")+rid; }
 function linkBox(url){ return `<div class="sh-link"><input type="text" readonly value="${esc(url)}" aria-label="Share link"><button type="button" class="btn sm" data-copylink="${esc(url)}">Copy</button>${navigator.share?`<button type="button" class="btn sm" data-sendlink="${esc(url)}">Send…</button>`:""}</div>
   <p class="hint">Anyone with this link can ask to join and, once you let them in, gets a customer account that can read this recipe (read only).</p>`; }
 const mayShareAsk = () => feat("shareone") && myRole()==="employee" && !viewingAs() && !offline && !!db;
@@ -3834,19 +3840,23 @@ function sharePanel(slot, kind, x){
   const pid="shp-"+newId(), cur=(x.sharedWith||[]).map(u=>{ const m=members.find(y=>y.uid===u); return {uid:u, name:m?m.name:"a member"}; });
   const ask = !isAdmin();
   slot.innerHTML=`<div class="panel-a gv-panel"><b>🔗 Share this recipe with…</b><p class="hint">They can read this recipe only (read only), even though it isn't public. Pick members by name or account number.${ask?" An admin approves it first.":""}</p>${giverPicker(pid, ask?[]:cur)}
-    ${kind==="rec"?`<label class="pub-row" style="margin-top:8px"><input type="checkbox" data-shlink><span>Also make a link for someone without an account</span></label>`:""}
+    ${feat("sainbox") && !ask ? `<div class="sh-mk"><button type="button" class="btn solid sm" data-shmk>🔗 Make a link to send</button><span class="hint">For anyone, even without an account: they join with it and see only this recipe.</span></div>`
+      : kind==="rec"||feat("sainbox")?`<label class="pub-row" style="margin-top:8px"><input type="checkbox" data-shlink><span>Also make a link for someone without an account</span></label>`:""}
     <div class="sh-out"></div>
     <div class="row"><button type="button" class="btn solid sm" data-shsave>${ask?"Ask an admin":"Save"}</button><button type="button" class="btn sm" data-shno>Cancel</button></div></div>`;
   wireGiverPicker(pid); const box=document.getElementById(pid); box.querySelectorAll("[data-gadd]").forEach(b=>b.remove());
   new MutationObserver(()=>box.querySelectorAll("[data-gadd]").forEach(b=>b.remove())).observe(box, {childList:true, subtree:true});
   slot.querySelector("[data-shno]").onclick=()=>{ slot.innerHTML=""; };
+  const mk=slot.querySelector("[data-shmk]"); if(mk) mk.onclick=async()=>{ mk.disabled=true; mk.textContent="Making the link…";
+    try{ const url=await makeShareLink(x.id, kind); slot.querySelector(".sh-out").innerHTML=linkBox(url); mk.closest(".sh-mk").remove(); toast("Link made – copy it or send it"); }
+    catch(e){ mk.disabled=false; mk.textContent="🔗 Make a link to send"; toast("Couldn't make the link. Check your connection."); } };
   slot.querySelector("[data-shsave]").onclick=async e=>{ e.target.disabled=true; const list=(pickedGivers(pid)||[]).filter(g=>g.uid), uids=[...new Set(list.map(g=>g.uid))], wantLink=!!(slot.querySelector("[data-shlink]")||{}).checked;
     if(ask){ if(!uids.length && !wantLink){ e.target.disabled=false; toast("Pick someone, or tick the link."); return; }
       try{ await db.collection("golive").doc().set({uid:me, byName:myName(), rid:x.id, title:x.t||"", status:"open", created:Date.now(), kind:"share", to:uids.join(","), sec:wantLink?"link":""});
         notifyAdmin("Asked to share a recipe", `${myName()} asks to share “${x.t}”.`, "#admin-approval", "link"); slot.innerHTML=""; toast("Sent to an admin for approval"); }
       catch(err){ e.target.disabled=false; toast("Couldn't send. Check your connection."); } return; }
     try{ await db.collection(kind==="sub"?"submissions":"recipes").doc(x.id).update({sharedWith:uids});
-      if(wantLink){ const url=await makeShareLink(x.id); slot.querySelector(".sh-out").innerHTML=linkBox(url); x.sharedWith=uids; toast("Link made"); e.target.disabled=false; e.target.textContent="Done"; e.target.onclick=()=>{ slot.innerHTML=""; route(); }; return; }
+      if(wantLink){ const url=await makeShareLink(x.id, kind); slot.querySelector(".sh-out").innerHTML=linkBox(url); x.sharedWith=uids; toast("Link made"); e.target.disabled=false; e.target.textContent="Done"; e.target.onclick=()=>{ slot.innerHTML=""; route(); }; return; }
       const fresh=uids.filter(u=>!(x.sharedWith||[]).includes(u)); x.sharedWith=uids;
       if(fresh.length) notifyPeople(fresh, "A recipe was shared with you", `${myName()} shared “${x.t}” with you.`, kind==="sub" ? "#mysub-"+x.id : "#"+x.id, "link");
       slot.innerHTML=""; toast(uids.length ? `Shared with ${uids.length} ${uids.length===1?"person":"people"}` : "Not shared with anyone now"); route(); }
@@ -3890,7 +3900,7 @@ function allSearchPage(term){
   draw(); q.focus();
 }
 function binPage(){
-  const L=BIN.slice().sort((a,b)=>(b.deletedAt||0)-(a.deletedAt||0));
+  const L=saOnly(BIN.slice()).sort((a,b)=>(b.deletedAt||0)-(a.deletedAt||0));
   app.innerHTML=`<section class="wrap admin">
     <div class="section-head" style="margin-top:28px"><h2>Recycle bin</h2><p>${L.length} deleted ${L.length===1?"recipe":"recipes"}</p></div>
     <p class="hint" style="margin:-6px 0 12px">Deleted recipes wait here. Restore puts one back in the cookbook as it was.${isAdmin()?" Delete forever removes it for good.":""}</p>
@@ -5348,8 +5358,12 @@ const stageOf = s => s.stage || "approve";   // anything sent before the inboxes
 const HU_NAME = "Grandma's Hungarian Recipes";
 const huOn = () => feat("hungarian") && feat("yoely");
 const huSplit = (st, x) => st==="hu" ? !!x.hu : st==="yoely" && huOn() ? !x.hu : true;
-const inStage = st => subs.filter(s=>s.status==="pending" && stageOf(s)===(st==="hu"?"yoely":st) && huSplit(st, s));
-const rvIn = st => !recipesOnline ? [] : st==="kosher" ? NK : RECIPES.filter(r=>r.rv===(st==="hu"?"yoely":st) && huSplit(st, r));
+// sainbox: from Search everywhere, a waiting / declined / binned recipe opens in its own inbox page with just that
+// recipe and the inbox's own buttons (only while that page is being drawn, so counts stay right)
+const SA_FOCUS = {id:"", box:"", on:false};
+const saOnly = L => SA_FOCUS.on && SA_FOCUS.id ? L.filter(x=>x.id===SA_FOCUS.id) : L;
+const inStage = st => saOnly(subs.filter(s=>s.status==="pending" && stageOf(s)===(st==="hu"?"yoely":st) && huSplit(st, s)));
+const rvIn = st => saOnly(!recipesOnline ? [] : st==="kosher" ? NK : RECIPES.filter(r=>r.rv===(st==="hu"?"yoely":st) && huSplit(st, r)));
 const boxOf = (where, x) => where==="yoely" && huOn() && x.hu ? "hu" : where;
 const nkHidden = () => feat("nk") && feat("nkhide");
 const INBOXES = [["proof","Need to proofread","proofread"],["approve","For approval","review"],["release","Ready to release","release"]];
@@ -5975,7 +5989,7 @@ function recipeInbox(stage){
 }
 // Declined: every recipe and suggested change that was declined (from the inboxes), newest first
 const mayDeclined = () => feat("declinedbox") && mayInboxes();
-const declinedList = () => subs.filter(x=>x.status==="rejected").sort((a,b)=>(b.decided||0)-(a.decided||0));
+const declinedList = () => saOnly(subs.filter(x=>x.status==="rejected").sort((a,b)=>(b.decided||0)-(a.decided||0)));
 function declinedPage(){
   const L=declinedList();
   app.innerHTML=`<section class="wrap admin inbox">
@@ -8692,8 +8706,15 @@ function route(){ setBack(); if(guideOn && location.hash.slice(1)!==guideOn.r.id
   // keepplace: coming back to a list (A → recipe → A) opens it where you left it; a list redrawn in place stays put
   const kh=location.hash||"#", kSame=kh===KEEP.cur, kBack=!kSame && kh===KEEP.prev && KEEP.y[kh]!==undefined, kY=window.scrollY;
   const kOpen = kSame && feat("keepopen") ? openDetailsKeys() : null;
+  if(SA_FOCUS.id && kh!=="#"+SA_FOCUS.box){ SA_FOCUS.id=""; SA_FOCUS.box=""; }
+  SA_FOCUS.on = !!SA_FOCUS.id;
   const kMenu = kSame && feat("keepopen") && !!acct.querySelector(".menu");
-  routePage(); if(kMenu && !acct.querySelector(".menu")){ openMenu(); const m=acct.querySelector(".menu"); if(m) m.scrollTop=menuY; } setNav(); tickTimers(); restorePane();
+  routePage(); SA_FOCUS.on=false;
+  if(SA_FOCUS.id && feat("sainbox")){ const w=app.querySelector("section.wrap"); if(w) w.insertAdjacentHTML("afterbegin", `<div class="panel-a sa-focus"><button type="button" class="back linkbtn" id="saf-back">← Back to the search</button>
+    <p class="hint">Showing the recipe you opened from Search everywhere, with this inbox's buttons. <button type="button" class="linkbtn" id="saf-all">Show the whole inbox</button></p></div>`);
+    const b=document.getElementById("saf-back"); if(b) b.onclick=()=>{ SA_FOCUS.id=""; history.back(); };
+    const a=document.getElementById("saf-all"); if(a) a.onclick=()=>{ SA_FOCUS.id=""; SA_FOCUS.box=""; route(); window.scrollTo(0,0); }; }
+  if(kMenu && !acct.querySelector(".menu")){ openMenu(); const m=acct.querySelector(".menu"); if(m) m.scrollTop=menuY; } setNav(); tickTimers(); restorePane();
   if(kOpen && kOpen.length) reopenDetails(kOpen);
   if(feat("keepopen") && kSame && !paneRestore && !feat("keepplace")) keepTo(kY);
   if(feat("keepplace") && !paneRestore){ if(kSame) keepTo(kY); else if(kBack) keepTo(KEEP.y[kh]); }
@@ -8743,6 +8764,9 @@ function routePage(){
   if(h==="admin" && isAdmin()){ q.value=""; adminPage(); window.scrollTo(0,0); return; }
   if(h==="public" && (isAdmin()||may("portal")||may("pub"))){ q.value=""; publicPage(); window.scrollTo(0,0); return; }
   if(h==="activity" && (isAdmin()||may("activity"))){ q.value=""; activityPage(); window.scrollTo(0,0); return; }
+  if(h.startsWith("sa-open-") && mayAllSearch() && feat("sainbox")){ const id=h.slice(8), o=allSearchItems().find(y=>y.x.id===id);
+    if(o && o.box){ SA_FOCUS.id=id; SA_FOCUS.box=o.box.slice(1); history.replaceState(null,"",o.box); route(); return; }
+    q.value=""; allSearchView(id); window.scrollTo(0,0); return; }
   if(h.startsWith("sa-view-") && mayAllSearch() && feat("saopen")){ q.value=""; allSearchView(h.slice(8)); window.scrollTo(0,0); return; }
   if(h==="search-all" && mayAllSearch()){ const t=q.value; if(!t){ allSearchPage2.cat=""; if(KEEP.cur!=="#search-all") allSearchPage2.off=new Set(); } if(!feat("searchall2")) q.value=""; allSearchPage(t); window.scrollTo(0,0); return; }
   if(h==="bin" && mayBin()){ q.value=""; binPage(); window.scrollTo(0,0); return; }

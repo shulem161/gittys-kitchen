@@ -672,6 +672,11 @@ await check("…but can't upgrade itself", assertFails(updateDoc(doc(as('lonly')
 await check('an admin can upgrade it to a customer', assertSucceeds(updateDoc(doc(ADM, 'users', 'lonly'), { linkOnly: false, upgradeAsk: 0, role: 'public' })));
 await check('…and then it reads public recipes', assertSucceeds(getDoc(doc(as('lonly'), 'recipes', 'r-lopub'))));
 
+// A link to a waiting recipe (4.98)
+await check('an admin can make a link to a waiting recipe', assertSucceeds(setDoc(doc(ADM, 'shares', 'subcode12345'), { rid: 's-shr', by: 'Adm', at: 1, kind: 'sub' })));
+await check('someone with it can claim it', assertSucceeds(setDoc(doc(as('cred2'), 'shareAccess', 's-shr_cred2'), { rid: 's-shr', uid: 'cred2', code: 'subcode12345', at: 1, kind: 'sub' })));
+await check('…and read that waiting recipe', assertSucceeds(getDoc(doc(as('cred2'), 'submissions', 's-shr'))));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);

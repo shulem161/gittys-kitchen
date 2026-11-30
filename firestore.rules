@@ -426,12 +426,12 @@ service cloud.firestore {
     match /shares/{code} {
       allow get: if signedIn();
       allow list: if false;
-      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['rid', 'by', 'at']) && request.resource.data.rid is string;
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['rid', 'by', 'at', 'kind']) && request.resource.data.rid is string;
       allow delete: if isAdmin();
     }
     match /shareAccess/{key} {
       allow create: if approvedMember()
-        && request.resource.data.keys().hasOnly(['rid', 'uid', 'code', 'at'])
+        && request.resource.data.keys().hasOnly(['rid', 'uid', 'code', 'at', 'kind'])
         && request.resource.data.uid == request.auth.uid
         && key == request.resource.data.rid + '_' + request.auth.uid
         && request.resource.data.code is string
@@ -522,7 +522,8 @@ service cloud.firestore {
       allow read: if extra('review') || extra('proofread') || extra('release') || extra('yoely') || extraHu() || extra('kosher') || (signedIn() && resource.data.uid == request.auth.uid)
         || (signedIn() && resource.data.get('creditUid', '') == request.auth.uid)
         || (signedIn() && request.auth.uid in resource.data.get('creditUids', []))
-        || (approvedMember() && request.auth.uid in resource.data.get('sharedWith', []));
+        || (approvedMember() && request.auth.uid in resource.data.get('sharedWith', []))
+        || (approvedMember() && exists(/databases/$(database)/documents/shareAccess/$(id + '_' + request.auth.uid)));
       // three different people: whoever proofread can't approve; neither of them can release
       allow update: if (extra('review') || extra('proofread') || extra('release')
           || (resource.data.get('stage', '') == 'yoely' && yoelyBoxOk(resource.data, request.resource.data)) || (resource.data.get('stage', '') == 'kosher' && extra('kosher')))
