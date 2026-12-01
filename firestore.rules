@@ -335,7 +335,24 @@ service cloud.firestore {
       allow list: if false;
       allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'lock']) && lockOk(request.resource.data.lock)
-        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('no', '')) == no;
+        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('no', '')) == no
+        // a number already locked by another sign-in: only once that sign-in no longer has the number (after a reset)
+        && (resource == null || resource.data.uid == request.auth.uid
+            || !exists(/databases/$(database)/documents/users/$(resource.data.uid))
+            || string(get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('no', '')) != no);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+    // Phone numbers as usernames (5.04): the email, locked with the password, under the phone number on the person's profile
+    function phoneOk(p) { return p is string && (p == '' || p.matches('^[0-9]{10,15}$')); }
+    match /phoneLocks/{ph} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'lock']) && lockOk(request.resource.data.lock)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('phone', '') == ph
+        && (resource == null || resource.data.uid == request.auth.uid
+            || !exists(/databases/$(database)/documents/users/$(resource.data.uid))
+            || get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('phone', '') != ph);
       allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
     }
     match /names/{key} {
@@ -683,14 +700,15 @@ service cloud.firestore {
       allow list: if isAdmin() || extra('members');
       allow create: if signedIn() && request.auth.uid == uid
         && get(/databases/$(database)/documents/names/$(request.resource.data.name.lower())).data.uid == request.auth.uid
-        && ((request.resource.data.keys().hasOnly(['name', 'status', 'created', 'favs', 'email', 'linkOnly'])
+        && phoneOk(request.resource.data.get('phone', ''))
+        && ((request.resource.data.keys().hasOnly(['name', 'status', 'created', 'favs', 'email', 'linkOnly', 'phone'])
              && request.resource.data.get('linkOnly', true) == true
              // new sign-ups give their own email and must confirm it before their request reaches the admin
              && ((request.resource.data.status == 'unverified' && request.resource.data.get('email', '') == request.auth.token.email)
                  || (request.resource.data.status == 'pending' && request.auth.token.email_verified == true)
                  || (request.resource.data.status == 'approved' && isOwner())))
           // after a reset: copy of the old profile, same name and same approval
-          || (request.resource.data.keys().hasOnly(['name', 'status', 'created', 'favs', 'was', 'from', 'role', 'email', 'no', 'prefs'])
+          || (request.resource.data.keys().hasOnly(['name', 'status', 'created', 'favs', 'was', 'from', 'role', 'email', 'no', 'prefs', 'phone'])
              && request.resource.data.get('no', 0) == get(/databases/$(database)/documents/users/$(request.resource.data.from)).data.get('no', 0)
              && request.resource.data.from is string
              && request.resource.data.get('role', 'public') == get(/databases/$(database)/documents/users/$(request.resource.data.from)).data.get('role', 'public')
@@ -725,6 +743,10 @@ service cloud.firestore {
             && (!('prefs' in request.resource.data) || request.resource.data.prefs is map)
             // recently opened recipes, kept with the account (up to 30)
             && (!('opened' in request.resource.data) || (request.resource.data.opened is list && request.resource.data.opened.size() <= 30)))
+        // a member's own phone number (optional; digits only, or '' to remove it)
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone'])
+            && phoneOk(request.resource.data.phone))
         // a member changing their own name: the new name must already point to them
         || (signedIn() && request.auth.uid == uid
             && resource.data.status == 'approved'

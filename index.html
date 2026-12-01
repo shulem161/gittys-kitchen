@@ -124,6 +124,9 @@ body.in-pane .updbar,body.in-pane .pvbar{display:none!important}
 .ed-fix{border:1px dashed var(--accent);background:var(--accent-soft);display:grid;gap:6px;margin-top:14px}.ed-fix ul{margin:4px 0 0;padding-left:20px}.ed-fix-check{color:#8a4b00}.bin-who{font-size:14px;color:var(--ink)}.bin-who i{color:var(--muted)}
 .g-ask{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;font-size:14px;font-weight:600}
 .rl-link{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.rl-link input{flex:1;min-width:180px;font-size:13px;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px}
+.lockask{position:fixed;inset:0;z-index:300;background:rgba(20,28,40,.45);display:flex;align-items:center;justify-content:center;padding:16px}.lockask-card{background:var(--card,#fff);border-radius:16px;padding:20px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}.lockask-card h3{margin:0 0 6px}.lockask-acts{display:flex;gap:8px;margin-top:10px}
+.upd-lvls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.upd-lvls .chip{border:1px solid var(--line,#ddd);background:transparent;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:inherit}.upd-lvls .chip.on{background:var(--accent,#2C5A9E);border-color:transparent;color:#fff}.lvl-pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:4px}.lvl-all{background:#E3F2E8;color:#1E6B3A}.lvl-team{background:#E6EEF9;color:#2C5A9E}.lvl-admin{background:#FBEFD9;color:#8A5A00}
+.rl-cancel{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .upd-acts{display:flex;flex-direction:column;gap:6px;flex:none;max-width:48%}.upd-for{font-size:12px;font-weight:700;color:var(--muted)}.upd-list li.no{opacity:.8}.upd-list li.no .upd-state{color:#a33}
 .upd-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
 .upd-tabs button{padding:11px 10px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
@@ -1496,7 +1499,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.02";
+const WEB_VERSION = "5.06";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1551,8 +1554,10 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
-  ["resetlink","5.02","2026-11-30","Reset links","In Members, “Reset password” now also gives a link (with Copy link and Send…). Send it to the person: it opens a page for their profile where they set a new password – no name or code to type – and can change their name too. Like the code, it works once, for 2 days. The code still works as before.",false],
-  ["signinany","5.01","2026-11-30","Sign in with your email, name or account number","Everyone can sign in with their email, their name, or their account number (like 7 or #7) and their password. People who sign in with their own email keep it private: it is stored locked with their password, so nobody can see it. Name and number start working for someone after they sign in once with this update (or change their password, or use a reset code). Someone without an email signs in with their name or number.",false],
+  ["updlevels","5.05","2026-11-30","See who has each update","On the Approved tab of App & web updates, every update shows a colored label for who has it – 👥 Everyone, 🧑‍🍳 Admins and employees, or 🔒 Admins only – and buttons at the top show only one group, with how many are in each. “Change to …” on an update still moves it to another group.",false],
+  ["phonesignin","5.04","2026-11-30","Phone numbers, and one “Username” to sign in","Every profile can have a phone number – it’s optional. People can add it when they ask to join, or later in Account settings (with their password), and you can add or change it in Members (“📞 Add phone”). The sign-in page has one box, “Username”: their email, their name, their account number or their phone number – any of them works with their password. Phone numbers are only seen by the person and the admins. When you add a phone number for someone, the app asks them for their password once (“Re-verify to get new features”), and then the number works.",false],
+  ["resetlink","5.02","2026-11-30","Reset links","In Members, “Reset password” now also gives a link (with Copy link and Send…). Send it to the person: it opens a page for their profile where they set a new password – no name or code to type – and can change their name too. Like the code, it works once, for 2 days. Sent by mistake or not needed? “✕ Cancel this code and link” stops both at once (it asks first). The code and link stay shown in Members until they're used, cancelled or 2 days old, and making a new one for someone cancels their old one.",false],
+  ["signinany","5.01","2026-11-30","Sign in with your email, name or account number","Everyone can sign in with their email, their name, or their account number (like 7 or #7) and their password. People who sign in with their own email keep it private: it is stored locked with their password, so nobody can see it. Nobody has to sign out or gets locked out: people already signed in get a small box once, “Re-verify to get new features”, asking for their password to turn it on (“Not now” asks again after a week). It also turns on by itself when they next sign in, change their password or use a reset code or link. Someone without an email signs in with their name or number.",false],
   ["signinwatch","5.00","2026-11-30","See sign-in problems in Members","When someone signs in and sees “Profile removed” (their sign-in has no profile – usually they used a different sign-in than the one their profile is on), or deletes their own profile, you get an alert, and it shows at the top of Members under “⚠️ Sign-in problems”: who, which sign-in, and when. If a profile with the same name or email is there, it says so, with “Reset password for …” to give them a code that gets them back into it. “Done” clears it.",false],
   ["inboxshare","4.99","2026-11-30","Share button in the inboxes","A recipe waiting in an inbox (including when you open it from Search everywhere) has a “🔗 Share” button next to its other buttons again. It opens the share panel, where you can pick members or “Make a link to send”.",false],
   ["sainbox","4.98","2026-11-30","Search everywhere opens a recipe in its own inbox","In Search everywhere, a recipe that's waiting, declined or in the Recycle bin opens in its own inbox page – the same way it looks there, with the same buttons you have in that inbox (Cleared, Edit, Decline, Move to…, Restore) – showing just that recipe. “Show the whole inbox” shows everything in it, and “← Back to the search” goes back. The share panel has a “🔗 Make a link to send” button right at the top (for any recipe that isn't public, also one still waiting): it makes the link at once, ready to copy or send to anyone – even someone without an account, who joins with it and sees only that recipe.",false],
@@ -1810,7 +1815,7 @@ function boot(){
       if(profile.status==="approved" && isPublic() && !recipesOnline) setRecipes(store("gk-recipes-pub")||[]);
       state = profile.status==="approved" ? "approved" : profile.status==="denied" ? "denied" : profile.status==="unverified" ? "unverified" : "pending";
       cacheProfile(); renderAcct();
-      if(state==="approved" && !wasRole) syncMyEmail();
+      if(state==="approved" && !wasRole){ syncMyEmail(); setTimeout(askLockPw, 5000); }
       if((isAdmin()||may("members")) && !unsubAll) watchMembers();
       if(isAdmin()) watchDupes();
       if(profile.status==="approved"){ watchGolive(); watchTeam(); }
@@ -1856,6 +1861,7 @@ async function signUp(name,email,pw){
     try{ await db.collection("names").doc(key).set({uid, email:""}); }
     catch(e){ try{ await cred.user.delete(); }catch(_){} throw {code:"gk/taken"}; }
     profile = {name, status: key===ADMIN_KEY ? "approved" : "unverified", created: Date.now(), favs: [], email};
+    const ph = authDraft && authDraft.ph ? normPhone(authDraft.ph) : ""; if(ph && feat("phonesignin")) profile.phone=ph;
     await db.collection("users").doc(uid).set(profile);
     if(key!==ADMIN_KEY) await sendConfirm();
   } finally { pendingCreate=false; }
@@ -1898,6 +1904,7 @@ async function openLock(l, pw){
   catch(e){ return ""; }
 }
 async function writeLocks(pw){
+  askLockPw.done=true;   // they just typed their password: no need to ask
   if(!pw || !window.crypto || !crypto.subtle) return;
   for(let i=0; i<40 && !(profile && profile.status==="approved" && auth.currentUser && me===auth.currentUser.uid); i++) await new Promise(z=>setTimeout(z,500));
   await new Promise(z=>setTimeout(z,1500));   // after syncMyEmail has tidied the name
@@ -1906,8 +1913,41 @@ async function writeLocks(pw){
     const lock=await makeLock(u.email, pw), nk=nameKey(profile.name);
     const n=await db.collection("names").doc(nk).get();
     if(n.exists && n.data().uid===u.uid && !n.data().email) await db.collection("names").doc(nk).update({lock});
-    if(profile.no) await db.collection("numLocks").doc(String(profile.no)).set({uid:u.uid, lock});
+    if(profile.no) await db.collection("numLocks").doc(String(profile.no)).set({uid:u.uid, lock}).catch(()=>{});
+    if(profile.phone && feat("phonesignin")) await db.collection("phoneLocks").doc(profile.phone).set({uid:u.uid, lock}).catch(()=>{});
   }catch(e){}
+}
+// Someone already signed in doesn't have to sign out: once, a small box asks for their password to turn on name / number sign-in
+// (“Not now” asks again after a week).
+async function needsLock(){
+  const u=auth&&auth.currentUser; if(!u || !profile || me!==u.uid) return false;
+  if(profile.no){ const d=await db.collection("numLocks").doc(String(profile.no)).get(); if(!d.exists || d.data().uid!==u.uid) return true; }
+  if(profile.phone && feat("phonesignin")){ const d=await db.collection("phoneLocks").doc(profile.phone).get(); if(!d.exists || d.data().uid!==u.uid) return true; }
+  if(realEmail(u.email)){ const n=await db.collection("names").doc(nameKey(profile.name)).get(); if(n.exists && n.data().uid===u.uid && !n.data().email && !n.data().lock) return true; }
+  return false;
+}
+async function askLockPw(){
+  if(window.GK_NO_LOCKASK || askLockPw.done || state!=="approved" || offline || viewingAs() || !feat("signinany") || !window.crypto || !crypto.subtle || document.getElementById("lockask")) return;
+  const later=store("gk-lockask-"+me); if(later && Date.now()-later < 7*86400000) return;
+  askLockPw.done=true;
+  try{ if(!(await needsLock())) return; }catch(e){ return; }
+  const u=auth.currentUser, how = [ "your name", profile.no ? `your account number (no. ${esc(String(profile.no))})` : "", profile.phone && feat("phonesignin") ? `your phone number ${esc(fmtPhone(profile.phone))}` : "" ].filter(Boolean).join(feat("phonesignin")?", ":" or ").replace(/, ([^,]*)$/, " or $1");
+  const box=document.createElement("div"); box.id="lockask"; box.className="lockask"; box.setAttribute("role","dialog"); box.setAttribute("aria-modal","true"); box.setAttribute("aria-labelledby","la-h");
+  box.innerHTML=`<form class="lockask-card" novalidate><h3 id="la-h">🔑 Re-verify to get new features</h3>
+    <p class="hint">Gitty's Kitchen has something new: you can sign in with ${how}. Type your password once to turn it on.</p>
+    <p class="hint">You stay signed in – nothing is locked, and your email stays private.</p>
+    <div class="field"><label for="la-pw">Your password</label><input id="la-pw" type="password" autocomplete="current-password"></div>
+    <p class="err" id="la-err" role="alert" hidden></p>
+    <div class="lockask-acts"><button type="submit" class="btn solid">Turn on</button><button type="button" class="btn" id="la-later">Not now</button></div></form>`;
+  document.body.appendChild(box);
+  const F=box.querySelector("form"), err=box.querySelector("#la-err"), close=()=>box.remove();
+  box.querySelector("#la-later").onclick=()=>{ store("gk-lockask-"+me, Date.now()); close(); };
+  F.onsubmit=async e=>{ e.preventDefault(); const pw=box.querySelector("#la-pw").value, b=F.querySelector("[type=submit]"); if(!pw){ err.textContent="Type your password."; err.hidden=false; return; }
+    b.disabled=true; b.textContent="Checking…";
+    try{ await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw)); }
+    catch(x){ b.disabled=false; b.textContent="Turn on"; err.textContent=/wrong-password|invalid-credential|invalid-login/.test((x&&x.code)||"") ? "That password isn't right." : errText(x); err.hidden=false; return; }
+    b.textContent="Saving…"; await writeLocks(pw); close(); toast("Done – you can sign in with "+how.replace(/<[^>]*>/g,"")); };
+  setTimeout(()=>{ const i=box.querySelector("#la-pw"); if(i) i.focus(); }, 50);
 }
 async function signInLocked(lock, pw){
   const em = await openLock(lock, pw);
@@ -1915,7 +1955,19 @@ async function signInLocked(lock, pw){
   try{ await auth.signInWithEmailAndPassword(em, pw); }
   catch(e){ if(e && /invalid-credential|wrong-password|user-not-found/.test(e.code||"")) throw {code:"gk/lockpw"}; throw e; }
 }
+// phonesignin: an optional phone number on each profile (users/{uid}.phone, digits only, like 18455551234), added when
+// joining, in Account settings, or by an admin in Members. It's a username too: phoneLocks/{phone} holds the email locked
+// with the password, the same way as the account number.
+const normPhone = v => { let d=String(v||"").replace(/\D/g,""); if(d.length===10) d="1"+d; return /^\d{10,15}$/.test(d) ? d : ""; };
+const fmtPhone = d => { d=String(d||""); return d.length===11 && d[0]==="1" ? `(${d.slice(1,4)}) ${d.slice(4,7)}-${d.slice(7)}` : d ? "+"+d : ""; };
 async function signIn(name,pw){
+  const raw=name.trim();
+  if(/^[+()\d\s.\-]+$/.test(raw) && raw.replace(/\D/g,"").length>=10){   // a phone number (account numbers are shorter)
+    const ph=normPhone(raw); if(!ph) throw {code:"gk/nophone"};
+    const d = await db.collection("phoneLocks").doc(ph).get();
+    if(!d.exists || !d.data().lock) throw {code:"gk/nophone"};
+    await signInLocked(d.data().lock, pw); writeLocks(pw); return;
+  }
   if(name.includes("@")){ await auth.signInWithEmailAndPassword(name.trim(), pw); writeLocks(pw); return; }
   const num = name.trim().replace(/^(#|no\.?\s*)/i,"");
   if(/^\d{1,7}$/.test(num)){
@@ -2079,7 +2131,7 @@ async function resetLinkPage(msg){
   const R = RESET_INFO;
   if(R.bad || R.err || (R.expires && R.expires<Date.now())){
     const F = shell(`<h2>${R.err?"Couldn't open the link":"This link doesn't work anymore"}</h2>
-      <p class="sub">${R.err?"Check your connection and open the link again.":`It was already used, or it's more than 2 days old. Ask ${esc(ADMIN_NAME)} for a new one.`}</p>
+      <p class="sub">${R.err?"Check your connection and open the link again.":`It was already used, cancelled, or it's more than 2 days old. Ask ${esc(ADMIN_NAME)} for a new one.`}</p>
       <button type="button" class="primary" id="rl-out">Go to sign in</button>`);
     F.querySelector("#rl-out").onclick=leaveResetLink; return;
   }
@@ -2149,7 +2201,7 @@ async function recoverAccount(name, code, pw){
     try{ await db.collection("names").doc(key).set({uid, email:cred.user.email, code}); }
     catch(e){ try{ await cred.user.delete(); }catch(_){} throw {code:"gk/badcode"}; }
     let old=null; try{ const o=await db.collection("users").doc(R.uid).get(); if(o.exists) old=o.data(); }catch(e){}
-    profile = old ? Object.assign({name:old.name, status:old.status, created:old.created||Date.now(), favs:old.favs||[], was:old.was||[], from:R.uid}, old.role?{role:old.role}:{}, old.no?{no:old.no}:{}, old.email?{email:old.email}:{})
+    profile = old ? Object.assign({name:old.name, status:old.status, created:old.created||Date.now(), favs:old.favs||[], was:old.was||[], from:R.uid}, old.role?{role:old.role}:{}, old.no?{no:old.no}:{}, old.email?{email:old.email}:{}, old.phone?{phone:old.phone}:{})
                   : {name, status:"pending", created:Date.now(), favs:[]};
     await db.collection("users").doc(uid).set(profile);
     if(old){
@@ -2178,6 +2230,7 @@ function errText(e){
   if(c==="gk/badcode") return "That code doesn't match this name. Check both and try again.";
   if(c==="gk/oldcode") return "That code has expired. Ask "+ADMIN_NAME+" for a new one.";
   if(c==="gk/emailtaken") return "That email already has a profile. Sign in with it, or tap “Forgot your password?”.";
+  if(c==="gk/nophone") return "That phone number can't sign in yet. Sign in with your email, name or account number, and check the phone number is on your profile (Account settings).";
   if(c==="gk/nonum") return "That account number can't sign in yet. Sign in once with your email or name – after that your number works too.";
   if(c==="gk/lockpw") return "The password isn't right. If you changed it lately, sign in once with your email, then your name and number work again.";
   if(c==="gk/useemail") return "This profile signs in with its email. Type your email instead of your name.";
@@ -2905,6 +2958,7 @@ function authScreen(msg){
       <p class="sub">Create a profile. ${esc(ADMIN_NAME)} approves every new member.</p>
       <div class="field"><label for="nm">Your full name</label><input id="nm" type="text" autocomplete="name" maxlength="40" placeholder="e.g. Gitty Schlesinger" value="${esc(authDraft.nm||"")}"></div>
       <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email" inputmode="email" maxlength="100" placeholder="you@example.com" value="${esc(authDraft.em||"")}"></div>
+      ${feat("phonesignin")?`<div class="field"><label for="ph">Phone number <small>(optional)</small></label><input id="ph" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="e.g. 845 555 1234" value="${esc(authDraft.ph||"")}"></div>`:""}
       <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="new-password" placeholder="At least 6 characters"></div>
       <div class="field"><label for="pw2">Confirm password</label><input id="pw2" type="password" autocomplete="new-password"></div>
       ${RECAPTCHA_KEY?`<div id="robot" class="robot"></div>`:""}
@@ -2928,8 +2982,8 @@ function authScreen(msg){
       <p class="switch"><button type="button" class="link" data-mode="signin">Back to sign in</button></p>`;
   } else {
     inner = `<h2>Sign in</h2>
-      <p class="sub">Members only. Enter your email, or the name you joined with${feat("signinany")?", or your account number":""}.</p>
-      <div class="field"><label for="nm">${feat("signinany")?"Your email, name or account number":"Your email or name"}</label><input id="nm" type="text" autocomplete="username" maxlength="100" value="${esc(store("gk-lastname")||"")}"></div>
+      <p class="sub">Members only. ${feat("phonesignin")?"Your username is your email, your name, your account number or your phone number – any of them works.":`Enter your email, or the name you joined with${feat("signinany")?", or your account number":""}.`}</p>
+      <div class="field"><label for="nm">${feat("phonesignin")?"Username":feat("signinany")?"Your email, name or account number":"Your email or name"}</label><input id="nm" type="text" autocomplete="username" maxlength="100" value="${esc(store("gk-lastname")||"")}"></div>
       <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div>
       ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:""}
       <button class="primary" type="submit">Sign in</button>
@@ -2973,6 +3027,7 @@ function authScreen(msg){
     let email="";
     if(authMode==="create"){
       email=F.querySelector("#em").value.trim(); authDraft={nm:name, em:email};
+      const phEl=F.querySelector("#ph"); if(phEl){ authDraft.ph=phEl.value.trim(); if(authDraft.ph && !normPhone(authDraft.ph)) return gate("Check the phone number, or leave it empty. It's optional."); }
       if(name.length<2) return gate("Enter your full name.");
       if(name.includes("@")) return gate("Type your name here, and your email in the Email box.");
       if(!EMAIL_RE.test(email)) return gate("Enter your email address, like you@example.com.");
@@ -2993,6 +3048,23 @@ function authScreen(msg){
 /* ---------- admin: approve members ---------- */
 const fmtDate = t => t ? new Date(t).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}) : "";
 const shownCodes={};
+// resetlink: codes and links made on this phone stay shown in Members (until used, cancelled or 2 days old), each with
+// “Cancel this code and link”; making a new one for someone cancels their old one.
+const keptCodes = () => { const k=store("gk-codes")||{}, now=Date.now(); Object.keys(k).forEach(u=>{ if(!k[u] || !k[u].code || k[u].exp<now) delete k[u]; }); return k; };
+function keepCode(uid, code){ const k=keptCodes(); if(code) k[uid]={code, exp:Date.now()+2*86400000}; else delete k[uid]; store("gk-codes", k); }
+async function cancelReset(uid){
+  const code=shownCodes[uid]; if(!code) return;
+  await db.collection("resets").doc(code).delete();
+  delete shownCodes[uid]; keepCode(uid, "");
+}
+async function checkKeptCodes(){
+  if(!feat("resetlink")) return; const k=keptCodes(); let gone=false;
+  for(const [uid, x] of Object.entries(k)){
+    if(!shownCodes[uid]) shownCodes[uid]=x.code;
+    try{ const d=await db.collection("resets").doc(x.code).get(); if(!d.exists){ delete shownCodes[uid]; keepCode(uid, ""); gone=true; } }catch(e){}
+  }
+  return gone;
+}
 const openPerms = new Set();   // employees whose permissions are showing on the Members page
 // Employees allowed to approve people who ask to join: just the waiting list
 function joinRequestsPage(){
@@ -3012,8 +3084,8 @@ function joinRequestsPage(){
 function adminPage(){
   const unv=members.filter(m=>m.status==="unverified"), pend=members.filter(m=>m.status==="pending"), appr=members.filter(m=>m.status==="approved"), den=members.filter(m=>m.status==="denied");
   const row = (m,acts) => `<li class="mrow"><span class="avatar">${esc(initial(m.name))}</span>
-      <div class="mwho"><b>${esc(m.name)}${m.status==="approved"?` <span class="tag role-${roleOf(m)}">${ROLE_LABEL[roleOf(m)]}</span>`:""}</b><span>${m.status==="pending"?"Asked to join":m.status==="unverified"?"Signed up":"Joined"} ${fmtDate(m.created)}${m.no?` · no. ${m.no}`:""}${m.email?` · ${esc(m.email)}`:""}</span></div>
-      <div class="macts">${acts}</div>${shownCodes[m.uid]?`<div class="codebox"><div>Reset code for ${esc(m.name)}: <b>${fmtCode(shownCodes[m.uid])}</b> <button type="button" class="btn" data-copy="${shownCodes[m.uid]}">Copy</button></div>${feat("resetlink")?`<div class="rl-link"><input type="text" readonly value="${esc(resetUrl(shownCodes[m.uid]))}" aria-label="Reset link for ${esc(m.name)}"> <button type="button" class="btn solid" data-rlcopy="${esc(resetUrl(shownCodes[m.uid]))}">Copy link</button>${navigator.share?` <button type="button" class="btn" data-rlsend="${esc(resetUrl(shownCodes[m.uid]))}" data-rlname="${esc(m.name)}">Send…</button>`:""}</div><p class="hint">Send them the link: it opens a page where they set a new password, and can change their name too. Or give them the code: </p>`:""}<p class="hint">Works once, for 2 days. On the sign-in page they tap “Forgot your password?” and enter their name, this code and a new password. Their favorites and everything else stay.</p></div>`:""}</li>`;
+      <div class="mwho"><b>${esc(m.name)}${m.status==="approved"?` <span class="tag role-${roleOf(m)}">${ROLE_LABEL[roleOf(m)]}</span>`:""}</b><span>${m.status==="pending"?"Asked to join":m.status==="unverified"?"Signed up":"Joined"} ${fmtDate(m.created)}${m.no?` · no. ${m.no}`:""}${m.phone&&feat("phonesignin")?` · 📞 ${esc(fmtPhone(m.phone))}`:""}${m.email?` · ${esc(m.email)}`:""}</span></div>
+      <div class="macts">${acts}</div>${shownCodes[m.uid]?`<div class="codebox"><div>Reset code for ${esc(m.name)}: <b>${fmtCode(shownCodes[m.uid])}</b> <button type="button" class="btn" data-copy="${shownCodes[m.uid]}">Copy</button></div>${feat("resetlink")?`<div class="rl-link"><input type="text" readonly value="${esc(resetUrl(shownCodes[m.uid]))}" aria-label="Reset link for ${esc(m.name)}"> <button type="button" class="btn solid" data-rlcopy="${esc(resetUrl(shownCodes[m.uid]))}">Copy link</button>${navigator.share?` <button type="button" class="btn" data-rlsend="${esc(resetUrl(shownCodes[m.uid]))}" data-rlname="${esc(m.name)}">Send…</button>`:""}</div><p class="hint">Send them the link: it opens a page where they set a new password, and can change their name too. Or give them the code. </p><div class="rl-cancel"><button type="button" class="btn danger-btn" data-rlcancel="${esc(m.uid)}">✕ Cancel this code and link</button><span class="hint"> Made by mistake, or not needed? Cancel it and it stops working.</span></div>`:""}<p class="hint">Works once, for 2 days. On the sign-in page they tap “Forgot your password?” and enter their name, this code and a new password. Their favorites and everything else stay.</p></div>`:""}</li>`;
   const btn = (act,m,label,cls) => `<button type="button" class="btn ${cls||""}" data-act="${act}" data-uid="${esc(m.uid)}">${label}</button>`;
   const list = (arr,f,empty) => arr.length ? `<ul class="mlist">${arr.map(f).join("")}</ul>` : `<p class="hint mempty">${empty}</p>`;
   // The owner can't be changed by anyone; only the owner makes or removes admins; nobody changes themselves here.
@@ -3039,7 +3111,7 @@ function adminPage(){
       ${list(pend, m=>row(m, btn("approve",m,"Approve","solid")+btn("deny",m,"Deny")), "No one is waiting. New requests appear here right away.")}</div>
     <div class="panel-a"><h3>Members</h3>
       <p class="hint" style="margin-bottom:6px"><b>Employee</b>: what you set in <a class="link" href="#employees">Employee settings</a>, plus anything you change for one person there. <b>Public</b>: only what you allow in <a class="link" href="#public">Customer portal settings</a>. <b>Admin</b>: everything you can do, except changing you or other admins${isOwner()?" (only you make admins)":""}.</p>
-      ${list(appr.slice().sort((a,b)=>order[roleOf(a)]-order[roleOf(b)]), m=>row(m, manage(m) ? roleSel(m)+btn("reset",m,"Reset password")+btn("ask-remove",m,"Remove") : "")+(openPerms.has(m.uid)&&roleOf(m)==="employee"&&manage(m)?permsBox(m):""), "No members yet.")}</div>
+      ${list(appr.slice().sort((a,b)=>order[roleOf(a)]-order[roleOf(b)]), m=>row(m, manage(m) ? roleSel(m)+btn("reset",m,"Reset password")+(feat("phonesignin")?btn("phone",m,m.phone?"📞 Phone":"📞 Add phone"):"")+btn("ask-remove",m,"Remove") : "")+(openPerms.has(m.uid)&&roleOf(m)==="employee"&&manage(m)?permsBox(m):""), "No members yet.")}</div>
     ${unv.length?`<div class="panel-a"><h3>Haven't confirmed their email</h3><p class="hint">They signed up but haven't tapped the link in their email yet. They'll move to Waiting for approval once they do.</p>${list(unv, m=>row(m, btn("ask-remove",m,"Remove")), "")}</div>`:""}
     ${den.length?`<div class="panel-a"><h3>Not approved</h3>${list(den, m=>row(m, btn("approve",m,"Approve","solid")+btn("ask-remove",m,"Remove")), "")}</div>`:""}
   </section>`;
@@ -3056,14 +3128,27 @@ function adminPage(){
     catch(e){ s.disabled=false; toast("Couldn't change the role. Check your connection."); adminPage(); } });
   app.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>copyText(fmtCode(b.dataset.copy)));
   app.querySelectorAll("[data-rlcopy]").forEach(b=>b.onclick=()=>copyText(b.dataset.rlcopy));
+  app.querySelectorAll("[data-rlcancel]").forEach(b=>b.onclick=()=>{ const box=b.closest(".rl-cancel");
+    box.innerHTML=`<span class="hint">Cancel it? The code and the link stop working right away.</span> <button type="button" class="btn danger-btn" data-rlyes>Yes, cancel it</button> <button type="button" class="btn" data-rlno>Keep it</button>`;
+    box.querySelector("[data-rlno]").onclick=()=>adminPage();
+    box.querySelector("[data-rlyes]").onclick=async e=>{ e.target.disabled=true; try{ await cancelReset(b.dataset.rlcancel); toast("Cancelled – the code and link no longer work"); adminPage(); }catch(x){ e.target.disabled=false; toast("Couldn't cancel. Check your connection."); } }; });
   app.querySelectorAll("[data-rlsend]").forEach(b=>b.onclick=()=>navigator.share({title:"Gitty's Kitchen", text:`${b.dataset.rlname}, here's a link to set a new password for Gitty's Kitchen (works once, for 2 days):`, url:b.dataset.rlsend}).catch(()=>{}));
   app.querySelectorAll("[data-act]").forEach(b=>b.onclick=async()=>{
     const m=members.find(x=>x.uid===b.dataset.uid); if(!m) return;
     const act=b.dataset.act;
     if(act==="perms"){ openPerms.has(m.uid) ? openPerms.delete(m.uid) : openPerms.add(m.uid); adminPage(); return; }
+    if(act==="phone"){ const li=b.closest("li"); if(li.querySelector(".ph-edit")){ li.querySelector(".ph-edit").remove(); return; }
+      li.insertAdjacentHTML("beforeend", `<div class="ph-edit rl-link"><input type="tel" inputmode="tel" maxlength="20" placeholder="Phone number, e.g. 845 555 1234" value="${esc(m.phone?fmtPhone(m.phone):"")}" aria-label="Phone number for ${esc(m.name)}"> <button type="button" class="btn solid">Save</button>${m.phone?' <button type="button" class="btn" data-phdel>Remove</button>':""}<p class="hint" style="width:100%">Optional. Once it's saved, the app asks ${esc(m.name)} for their password one time, and then they can sign in with this number.</p></div>`);
+      const ed=li.querySelector(".ph-edit"), inp=ed.querySelector("input"); inp.focus();
+      const save=async ph=>{ try{ const old=m.phone||""; await db.collection("users").doc(m.uid).update({phone:ph}); m.phone=ph; if(old && old!==ph) await db.collection("phoneLocks").doc(old).delete().catch(()=>{}); toast(ph?"Phone number saved":"Phone number removed"); adminPage(); }catch(e){ toast("Couldn't save. Check your connection."); } };
+      ed.querySelector(".btn.solid").onclick=()=>{ const ph=normPhone(inp.value); if(!ph) return toast("Type the phone number with the area code."); save(ph); };
+      const dl=ed.querySelector("[data-phdel]"); if(dl) dl.onclick=()=>save("");
+      return; }
     if(act==="reset"){
       b.disabled=true;
-      try{ shownCodes[m.uid]=await issueReset(m); adminPage(); }
+      try{
+        if(feat("resetlink") && shownCodes[m.uid]) await cancelReset(m.uid).catch(()=>{});   // only one code at a time
+        shownCodes[m.uid]=await issueReset(m); if(feat("resetlink")) keepCode(m.uid, shownCodes[m.uid]); adminPage(); }
       catch(e){ b.disabled=false; toast("Couldn't make a code. Check your connection."); }
       return;
     }
@@ -3086,6 +3171,7 @@ function adminPage(){
   if(feat("signinwatch")) signinIssuesHTML().then(h=>{ const sl=document.getElementById("si-slot"); if(!sl || !h) return; sl.innerHTML=h;
     sl.querySelectorAll("[data-siclear]").forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await db.collection("signinIssues").doc(b.dataset.siclear).delete(); b.closest("li").remove(); }catch(e){ b.disabled=false; toast("Couldn't save. Check your connection."); } });
     sl.querySelectorAll("[data-sireset]").forEach(b=>b.onclick=()=>{ const t=[...app.querySelectorAll('[data-act="reset"]')].find(x=>x.dataset.uid===b.dataset.sireset); if(t){ t.scrollIntoView({block:"center"}); t.click(); } else toast("Open their name below to reset the password."); }); });
+  if(feat("resetlink") && !adminPage.checked){ adminPage.checked=true; const had=Object.keys(shownCodes).length; checkKeptCodes().then(gone=>{ if((gone || Object.keys(shownCodes).length!==had) && location.hash==="#admin") adminPage(); }); }
 }
 const INBOX_PERMS = [["yoely",""+YO()+""],["proofread","1. Need to proofread"],["review","2. For approval"],["release","3. Ready to release"],["answer","Recipe requests"],["inbox","Suggestions & comments"],["ratings","Likes & dislikes"]];
 const isInboxPerm = k => INBOX_PERMS.some(x=>x[0]===k) || k==="hu";
@@ -3776,7 +3862,10 @@ function levelBtns(k, cur){
 function updatesPage(){
   const tab = ["done","no"].includes(store("gk-updtab")) ? store("gk-updtab") : "wait";
   const wait=UPDATES.filter(([k])=>!featOn(k)&&!featDeclined(k)), done=UPDATES.filter(([k])=>featOn(k)), no=UPDATES.filter(([k])=>featDeclined(k));
-  const list = tab==="wait" ? wait : tab==="done" ? done : no;
+  // updlevels: on the Approved tab, see at a glance who has each update, and show only one group
+  const lvlOf = k => featLevel(k), lvlPick = feat("updlevels") && tab==="done" ? (store("gk-updlvl")||"") : "";
+  const lvlCount = l => done.filter(([k])=>lvlOf(k)===l).length;
+  const list = (tab==="wait" ? wait : tab==="done" ? done : no).filter(([k])=>!lvlPick || lvlOf(k)===lvlPick);
   app.innerHTML=`<section class="wrap admin settings">
     <div class="section-head" style="margin-top:28px"><h2>App &amp; web updates</h2><p>${wait.length} to approve · ${done.length} approved${no.length?` · ${no.length} declined`:""}</p></div>
     <p class="hint" style="margin:-6px 0 12px">Every update goes live for you first. Admins, employees and customers get it only once you approve it. You can take an approval back at any time.</p>
@@ -3785,10 +3874,11 @@ function updatesPage(){
       <button type="button" role="tab" data-updtab="done" aria-selected="${tab==="done"}">Approved <span class="count">${done.length}</span></button>
       <button type="button" role="tab" data-updtab="no" aria-selected="${tab==="no"}">Declined <span class="count">${no.length}</span></button></div>
     <div class="panel-a set-upds" id="set-upds" role="tabpanel">
+      ${feat("updlevels")&&tab==="done"&&done.length?`<div class="upd-lvls" role="group" aria-label="Show updates approved for">${[["","All",done.length],["all","Everyone",lvlCount("all")],["team","Admins and employees",lvlCount("team")],["admin","Admins only",lvlCount("admin")]].map(([l,t,n])=>`<button type="button" class="chip${lvlPick===l?" on":""}" data-updlvl="${l}" aria-pressed="${lvlPick===l}">${t} <span class="count">${n}</span></button>`).join("")}</div>`:""}
       ${tab==="wait"&&wait.length>1?`<div class="row" id="upd-allrow" style="margin-bottom:8px"><button type="button" class="btn sm" data-updall>Approve all ${wait.length}</button></div>`:""}
       ${list.length?`<ul class="upd-list">${list.map(([k,v,d,title,about])=>{ const on=featOn(k), dec=featDeclined(k);
         return `<li class="${on?"on":dec?"no":"wait"}"><div><b>${esc(title)}</b><small>Version ${esc(v)} · ${fmtDate(new Date(d+"T12:00").getTime())}</small><p>${esc(about)}</p>
-          <span class="upd-state">${on?(feat("updaud")?`✓ Approved for ${AUD_LABEL[featLevel(k)]}`:"✓ Approved – everyone has it"):dec?"✗ Declined – taken off the app and the website for everyone":"⏳ Only you see it until you approve it"}</span></div>
+          <span class="upd-state">${on&&feat("updlevels")?`<span class="lvl-pill lvl-${featLevel(k)}">${{all:"👥 Everyone",team:"🧑‍🍳 Admins and employees",admin:"🔒 Admins only"}[featLevel(k)]}</span> `:""}${on?(feat("updaud")?`✓ Approved for ${AUD_LABEL[featLevel(k)]}`:"✓ Approved – everyone has it"):dec?"✗ Declined – taken off the app and the website for everyone":"⏳ Only you see it until you approve it"}</span></div>
           <span class="upd-acts">${on?`${feat("updaud")?levelBtns(k, featLevel(k)):""}<button type="button" class="btn sm" data-upd="${k}" data-set="wait">Take back</button>`
             : dec?`<button type="button" class="btn sm" data-upd="${k}" data-set="wait">Bring it back</button>`
             : `${feat("updaud")&&feat("approvepick")?`<button type="button" class="btn sm solid" data-updpick="${k}">Approve</button>`:feat("updaud")?levelBtns(k, ""):`<button type="button" class="btn sm solid" data-upd="${k}" data-set="all">Approve</button>`}<button type="button" class="btn sm danger-btn" data-upd="${k}" data-set="no">Decline</button>`}</span></li>`; }).join("")}</ul>`
@@ -3796,6 +3886,7 @@ function updatesPage(){
     </div>
   </section>`;
   app.querySelectorAll("[data-updtab]").forEach(b=>b.onclick=()=>{ store("gk-updtab", b.dataset.updtab); updatesPage(); });
+  app.querySelectorAll("[data-updlvl]").forEach(b=>b.onclick=()=>{ store("gk-updlvl", b.dataset.updlvl); updatesPage(); });
   const save=async on=>{ try{ await db.collection("meta").doc("features").set({on, by:myName(), at:Date.now()}); FEAT=on; setRecipes(RAW_RECIPES); renderAcct(); const y=window.scrollY; updatesPage(); window.scrollTo(0,y); return true; }
     catch(e){ toast("Couldn't save. Check your connection."); return false; } };
   const cur=()=>Object.fromEntries(UPDATES.map(([k])=>{ const l=featLevel(k); return [k, l==="all"?true:l||false]; }));
@@ -8505,6 +8596,15 @@ async function profilePage(mode){
         <p class="err" id="em-err" role="alert" hidden></p><p class="hint" id="em-ok" role="status" hidden></p>
         <div><button class="primary" type="submit">${has?"Change email":"Add email"}</button></div>
       </form></div>`; })()}
+    ${!acc||offline||pv()||!feat("phonesignin")||!profile?"":`<div class="panel-a" id="phone-panel"><h3>Phone number <span class="hint" style="font-weight:400">optional</span></h3>
+      ${profile.phone?`<p>Your phone: <b>${esc(fmtPhone(profile.phone))}</b></p><p class="hint">You can sign in with it instead of your name, email or account number. Only you and the admins see it.</p>`
+        :`<p class="hint">Add your phone number to sign in with it instead of your name, email or account number. Only you and the admins see it.</p>`}
+      <form id="phform" class="pw-form" novalidate>
+        <div class="field"><label for="ph-new">${profile.phone?"New phone number":"Your phone number"}</label><input id="ph-new" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="e.g. 845 555 1234"></div>
+        <div class="field"><label for="ph-pw">Your password</label><input id="ph-pw" type="password" autocomplete="current-password"></div>
+        <p class="err" id="ph-err" role="alert" hidden></p>
+        <div><button class="primary" type="submit">${profile.phone?"Change phone number":"Add phone number"}</button>${profile.phone?` <button type="button" class="btn" id="ph-del">Remove it</button>`:""}</div>
+      </form></div>`}
     ${!acc||offline||viewingAs()||isOwner()||!(isTeam()||may("answer"))?"":`<div class="panel-a" id="ntfypanel"></div>`}
     ${!acc||offline||pv()?"":`<div class="panel-a" id="rcpanel"><h3>Recovery code</h3>
       <div id="rcbody">${profile.rc?`<p class="hint">You made a recovery code on ${fmtDate(profile.rcAt)}. If you've lost it, make a new one. The old one stops working.</p><button type="button" class="btn" id="rc-make">Make a new code</button>`
@@ -8609,6 +8709,27 @@ async function profilePage(mode){
     }catch(x){ const c=(x&&x.code)||""; fail(/wrong-password|invalid-credential|invalid-login/.test(c) ? "Your current password isn't right." : errText(x)); }
     btn.disabled=false; btn.textContent="Change password";
   };
+  const phF=document.getElementById("phform");
+  if(phF){ const err=phF.querySelector("#ph-err"), fail=m=>{ err.textContent=m; err.hidden=false; };
+    phF.onsubmit=async e=>{ e.preventDefault(); err.hidden=true;
+      const ph=normPhone(phF.querySelector("#ph-new").value), pw=phF.querySelector("#ph-pw").value;
+      if(!ph) return fail("Type your phone number with the area code, like 845 555 1234.");
+      if(!pw) return fail("Type your password.");
+      const b=phF.querySelector(".primary"); b.disabled=true; b.textContent="Saving…";
+      try{
+        const u=auth.currentUser; await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+        const old=profile.phone||"";
+        await db.collection("users").doc(me).update({phone:ph}); profile.phone=ph;
+        if(old && old!==ph) await db.collection("phoneLocks").doc(old).delete().catch(()=>{});
+        await db.collection("phoneLocks").doc(ph).set({uid:u.uid, lock:await makeLock(u.email, pw)});
+        toast("Phone number saved – you can sign in with it"); route();
+      }catch(x){ b.disabled=false; b.textContent="Save"; const c=(x&&x.code)||"";
+        fail(/wrong-password|invalid-credential|invalid-login/.test(c) ? "Your password isn't right." : /permission/.test(c) ? "That phone number is already on another profile." : errText(x)); }
+    };
+    const del=phF.querySelector("#ph-del"); if(del) del.onclick=async()=>{ del.disabled=true;
+      try{ const old=profile.phone; await db.collection("users").doc(me).update({phone:""}); profile.phone=""; await db.collection("phoneLocks").doc(old).delete().catch(()=>{}); toast("Phone number removed"); route(); }
+      catch(e){ del.disabled=false; toast("Couldn't save. Check your connection."); } };
+  }
   document.getElementById("prof-out").onclick=signOut;
   const del=document.getElementById("prof-del");
   if(del) del.onclick=()=>{ const box=document.getElementById("prof-confirm");

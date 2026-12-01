@@ -698,6 +698,20 @@ await check('admins clear them', assertSucceeds(deleteDoc(doc(A, 'signinIssues',
   await check("…but can't change anything else with it", assertFails(updateDoc(doc(as('numowner'), 'names', 'num owner'), { lock: L, uid: 'x' })));
   await check("…and can't lock a name that isn't theirs", assertFails(updateDoc(doc(as('fakeowner'), 'names', 'num owner'), { lock: L }))); }
 
+// Phone numbers as usernames (5.04)
+{ const L = { s: 'c2FsdA==', iv: 'aXZpdml2aXZpdml2', ct: 'Y2lwaGVy' };
+  await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+    await setDoc(doc(d, 'users', 'phowner'), { name: 'Ph Owner', status: 'approved', no: 5151 });
+    await setDoc(doc(d, 'users', 'phother'), { name: 'Ph Other', status: 'approved', no: 5152 }); });
+  await check('a member adds their own phone number', assertSucceeds(updateDoc(doc(as('phowner'), 'users', 'phowner'), { phone: '18455550101' })));
+  await check("…but not something that isn't a phone number", assertFails(updateDoc(doc(as('phowner'), 'users', 'phowner'), { phone: '12ab' })));
+  await check("…or someone else's", assertFails(updateDoc(doc(as('phowner'), 'users', 'phother'), { phone: '18455550102' })));
+  await check('a member locks their email under their own phone number', assertSucceeds(setDoc(doc(as('phowner'), 'phoneLocks', '18455550101'), { uid: 'phowner', lock: L })));
+  await check("…not under a number that isn't on their profile", assertFails(setDoc(doc(as('phowner'), 'phoneLocks', '18455550199'), { uid: 'phowner', lock: L })));
+  await check('putting the same phone on another profile does not take over the first one', assertSucceeds(updateDoc(doc(as('phother'), 'users', 'phother'), { phone: '18455550101' })).then(() => assertFails(setDoc(doc(as('phother'), 'phoneLocks', '18455550101'), { uid: 'phother', lock: L }))));
+  await check('anyone can look up a phone number to sign in, but not list them', assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'phoneLocks', '18455550101'))).then(() => assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'phoneLocks')))));
+  await check('a member removes their phone and its lock', assertSucceeds(updateDoc(doc(as('phowner'), 'users', 'phowner'), { phone: '' }).then(() => deleteDoc(doc(as('phowner'), 'phoneLocks', '18455550101'))))); }
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);

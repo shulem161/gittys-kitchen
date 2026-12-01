@@ -17,6 +17,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({viewport: {width: 1100, height: 900}, acceptDownloads: true});
+  await ctx.addInitScript(() => { window.GK_NO_LOCKASK = true; });   // the “turn on name / number sign-in” box has its own check
   await ctx.route(/gstatic\.com|fonts\.g/, r => r.fulfill({contentType: 'text/javascript', body: ''}));
   await ctx.route(/gstatic\.com\/firebasejs\/.*app-compat/, r => r.fulfill({contentType: 'text/javascript', body: FAKE}));
   // Stand-in for Google's "I'm not a robot" box
@@ -939,10 +940,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*92 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 92));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*94 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 94));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 92, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 94, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -953,7 +954,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /91/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /93/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1479,13 +1480,32 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         await signIn('Lock Tester', pw); const byName = auth.currentUser && auth.currentUser.uid === uid;
         await auth.signOut(); return {e1, e2, hidden, byNum, byName, lock: !!nl.lock && !!nm.lock}; });
       ok('a member signs in with their account number or name; the email is kept locked, and a wrong password is refused', r.e1 === 'gk/nonum' && r.e2 === 'gk/lockpw' && r.hidden && r.byNum && r.byName && r.lock, r);
+      // someone already signed in gets a box once asking for their password, and doesn't have to sign out
+      const r2 = await Q.evaluate(async () => { await new Promise(z => setTimeout(z, 800)); window.GK_NO_LOCKASK = false; FEAT.signinany = true; const em = 'box.tester@example.com', pw = 'pw-box-123';
+        const c = await auth.createUserWithEmailAndPassword(em, pw); const uid = c.user.uid;
+        await db.collection('names').doc('box tester').set({uid, email: ''});
+        await db.collection('users').doc(uid).set({name: 'Box Tester', status: 'approved', no: 9292, created: Date.now(), favs: [], email: em});
+        for (let i = 0; i < 40 && !(state === 'approved' && profile && profile.name === 'Box Tester' && me === uid); i++) await new Promise(z => setTimeout(z, 200));
+        askLockPw.done = false; await askLockPw(); const box = document.getElementById('lockask'); const t = box ? box.innerText : '';
+        if (!box) return {t};
+        box.querySelector('#la-pw').value = 'wrong-one'; box.querySelector('form').requestSubmit(); await new Promise(z => setTimeout(z, 600));
+        const wrong = /isn't right/.test(box.innerText);
+        box.querySelector('#la-pw').value = pw; box.querySelector('form').requestSubmit();
+        for (let i = 0; i < 40 && document.getElementById('lockask'); i++) await new Promise(z => setTimeout(z, 250));
+        const nl = (await db.collection('numLocks').doc('9292').get()).exists, still = auth.currentUser && auth.currentUser.uid === uid;
+        await auth.signOut(); return {t, wrong, nl, still, gone: !document.getElementById('lockask')}; });
+      ok('someone already signed in turns it on with a box asking for their password, without signing out', /no\. 9292/.test(r2.t) && r2.wrong && r2.nl && r2.still && r2.gone, r2);
       await Q.close(); }
     // resetlink: Reset password in Members also gives a link; the link sets a new password and can change the name
     { const r = await A.evaluate(async () => { const kf = FEAT.resetlink; FEAT.resetlink = true; location.hash = 'admin'; route(); await new Promise(z => setTimeout(z, 500));
         const b = document.querySelector('[data-act="reset"]'); if (!b) { FEAT.resetlink = kf; return {skip: true}; }
         b.click(); await new Promise(z => setTimeout(z, 1200)); const l = document.querySelector('[data-rlcopy]'); const url = l ? l.dataset.rlcopy : '';
-        FEAT.resetlink = kf; location.hash = ''; return {url}; });
-      ok('Reset password in Members gives a link to send', r.skip || /#reset-[A-Z0-9]{8}$/.test(r.url), r); }
+        const code = url.split('#reset-')[1] || ''; const before = code ? (await db.collection('resets').doc(code).get()).exists : false;
+        const c = document.querySelector('[data-rlcancel]'); if (c) { c.click(); await new Promise(z => setTimeout(z, 100)); document.querySelector('[data-rlyes]').click(); await new Promise(z => setTimeout(z, 800)); }
+        const after = code ? (await db.collection('resets').doc(code).get()).exists : true, boxGone = !document.querySelector('[data-rlcopy]');
+        FEAT.resetlink = kf; location.hash = ''; return {url, before, after, boxGone}; });
+      ok('Reset password in Members gives a link to send', r.skip || /#reset-[A-Z0-9]{8}$/.test(r.url), r);
+      ok('…and “Cancel this code and link” stops it working', r.skip || (r.before && !r.after && r.boxGone), r); }
     { const Q = await page();
       const code = await Q.evaluate(async () => { const c = await auth.createUserWithEmailAndPassword('m-rltest@gittys-kitchen.app', 'old-pass-1'); const uid = c.user.uid;
         await db.collection('users').doc(uid).set({name: 'Reset Linker', status: 'approved', created: Date.now(), favs: ['x1']});
@@ -1500,6 +1520,39 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       await Q.goto(F + '#reset-' + code); await Q.reload(); await Q.waitForTimeout(1200);
       ok('…and works only once', /doesn't work anymore/.test(await Q.locator('#app').innerText()));
       await Q.close(); }
+    // phonesignin: an optional phone number, added in Account settings, is a username to sign in with
+    { const Q = await page();
+      const r = await Q.evaluate(async () => { FEAT.phonesignin = true; FEAT.signinany = true; const em = 'phone.tester@example.com', pw = 'pw-phone-1';
+        const c = await auth.createUserWithEmailAndPassword(em, pw); const uid = c.user.uid;
+        await db.collection('names').doc('phone tester').set({uid, email: ''});
+        await db.collection('users').doc(uid).set({name: 'Phone Tester', status: 'approved', no: 9393, created: Date.now(), favs: [], email: em});
+        for (let i = 0; i < 40 && !(state === 'approved' && profile && profile.name === 'Phone Tester' && me === uid); i++) await new Promise(z => setTimeout(z, 200));
+        location.hash = 'account'; route(); await new Promise(z => setTimeout(z, 400));
+        const f = document.getElementById('phform'); if (!f) return {nopanel: true};
+        f.querySelector('#ph-new').value = '(845) 555-0123'; f.querySelector('#ph-pw').value = pw; f.requestSubmit();
+        for (let i = 0; i < 30 && !(profile && profile.phone); i++) await new Promise(z => setTimeout(z, 250)); await new Promise(z => setTimeout(z, 800));
+        const saved = profile.phone, lock = (await db.collection('phoneLocks').doc('18455550123').get()).exists;
+        await auth.signOut(); await new Promise(z => setTimeout(z, 300));
+        location.hash = ''; route(); await new Promise(z => setTimeout(z, 300)); const label = (document.querySelector('label[for=nm]') || {}).textContent || '';
+        await signIn('845-555-0123', pw); const ok = auth.currentUser && auth.currentUser.uid === uid;
+        await auth.signOut(); let e = ''; try { await signIn('845 555 9999', pw); } catch (x) { e = x.code; }
+        return {saved, lock, ok, e, label}; });
+      ok('a phone number added in Account settings works as a username; the sign-in box is called Username', r.saved === '18455550123' && r.lock && r.ok && r.e === 'gk/nophone' && /Username/.test(r.label), r);
+      await Q.close(); }
+    { const r = await A.evaluate(async () => { const kf = FEAT.phonesignin; FEAT.phonesignin = true; location.hash = 'admin'; route(); await new Promise(z => setTimeout(z, 400));
+        const b = document.querySelector('[data-act="phone"]'); if (!b) { FEAT.phonesignin = kf; return {skip: true}; } const uid = b.dataset.uid;
+        b.click(); await new Promise(z => setTimeout(z, 200)); const ed = document.querySelector('.ph-edit'); ed.querySelector('input').value = '845 555 0177'; ed.querySelector('.btn.solid').click();
+        await new Promise(z => setTimeout(z, 800)); const ph = ((await db.collection('users').doc(uid).get()).data() || {}).phone;
+        await db.collection('users').doc(uid).update({phone: ''}); FEAT.phonesignin = kf; location.hash = ''; return {ph}; });
+      ok('an admin adds a phone number to a member in Members', r.skip || r.ph === '18455550177', r); }
+    // updlevels: the Approved tab labels who has each update and shows one group at a time
+    { const r = await A.evaluate(async () => { const kf = FEAT.updlevels, keep = Object.assign({}, FEAT); FEAT.updlevels = true; FEAT.nocount = 'team';
+        store('gk-updtab', 'done'); store('gk-updlvl', 'team');
+        location.hash = 'updates'; route(); await new Promise(z => setTimeout(z, 300));
+        const rows = [...document.querySelectorAll('#set-upds .upd-list li')].map(li => li.querySelector('.lvl-pill') ? li.querySelector('.lvl-pill').className : '');
+        const chip = document.querySelector('[data-updlvl="team"]'); const chipOn = !!(chip && chip.classList.contains('on'));
+        store('gk-updlvl', ''); store('gk-updtab', 'wait'); FEAT = keep; FEAT.updlevels = kf; location.hash = ''; return {rows, chipOn}; });
+      ok('Approved updates show who has each one, and one group at a time', r.chipOn && r.rows.length >= 1 && r.rows.every(c => /lvl-team/.test(c)), r); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();
