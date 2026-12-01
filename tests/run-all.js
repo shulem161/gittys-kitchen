@@ -939,10 +939,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*89 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 89));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*92 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 92));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 89, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 92, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -953,7 +953,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /88/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /91/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1451,6 +1451,55 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       ok('a waiting recipe opened from Search everywhere has a 🔗 Share button in its inbox, which opens the share panel with “Make a link to send”', r.btn && r.mk, JSON.stringify(r));
       ok('…with the update off, no Share button there (as before)', !r.offBtn, JSON.stringify(r)); }
       ok('a waiting recipe opened from Search everywhere shows in its own inbox, alone, and “Show the whole inbox” shows the rest', r.hash === '#proof' && /Focus Plum Cake/.test(r.t) && !/Other Waiting Cake/.test(r.t) && /Back to the search/.test(r.t) && /Other Waiting Cake/.test(r.t2), {hash: r.hash}); }
+    // signinwatch: a sign-in problem shows in Members, matched to the profile with the same name, with a reset button
+    { const r = await A.evaluate(async () => { const kf = FEAT.signinwatch; FEAT.signinwatch = true; const m = members.find(x => x.uid !== me && x.status === 'approved');
+        if (!m) { FEAT.signinwatch = kf; return {skip: true}; }
+        await db.collection('signinIssues').doc('lost-uid-1').set({kind: 'removed', name: m.name, email: '', at: Date.now()});
+        location.hash = 'admin'; route(); await new Promise(z => setTimeout(z, 1200)); const p = document.getElementById('si-panel'); const t = p ? p.innerText : '';
+        const reset = !!(p && p.querySelector('[data-sireset="' + m.uid + '"]'));
+        if (p) p.querySelector('[data-siclear]').click(); await new Promise(z => setTimeout(z, 500));
+        const left = (await db.collection('signinIssues').get()).docs.length;
+        FEAT.signinwatch = kf; location.hash = ''; return {t, reset, name: m.name, left}; });
+      ok('Members shows sign-in problems, matched to the profile with the same name, with a reset button; Done clears it', r.skip || (/Sign-in problems/.test(r.t) && r.t.includes(r.name) && r.reset && r.left === 0), r); }
+    // signinany: after signing in once, a member signs in with their account number or name; the email is stored locked
+    { const Q = await page();
+      const r = await Q.evaluate(async () => { FEAT.signinany = true; const em = 'lock.tester@example.com', pw = 'pw-lock-123';
+        const c = await auth.createUserWithEmailAndPassword(em, pw); const uid = c.user.uid;
+        await db.collection('users').doc(uid).set({name: 'Lock Tester', status: 'approved', no: 9191, created: Date.now(), favs: [], email: em});
+        await db.collection('names').doc('lock tester').set({uid, email: ''});
+        await auth.signOut(); await new Promise(z => setTimeout(z, 300));
+        let e1 = ''; try { await signIn('9191', pw); } catch (e) { e1 = e.code; }   // no lock yet
+        await signIn(em, pw); await writeLocks(pw);
+        const nl = (await db.collection('numLocks').doc('9191').get()).data() || {}, nm = (await db.collection('names').doc('lock tester').get()).data() || {};
+        const hidden = !JSON.stringify(nl).includes('lock.tester') && !JSON.stringify(nm).includes('lock.tester');
+        await auth.signOut(); await new Promise(z => setTimeout(z, 300));
+        let e2 = ''; try { await signIn('#9191', 'wrong-pw'); } catch (e) { e2 = e.code; }
+        await signIn('#9191', pw); const byNum = auth.currentUser && auth.currentUser.uid === uid;
+        await auth.signOut(); await new Promise(z => setTimeout(z, 300));
+        await signIn('Lock Tester', pw); const byName = auth.currentUser && auth.currentUser.uid === uid;
+        await auth.signOut(); return {e1, e2, hidden, byNum, byName, lock: !!nl.lock && !!nm.lock}; });
+      ok('a member signs in with their account number or name; the email is kept locked, and a wrong password is refused', r.e1 === 'gk/nonum' && r.e2 === 'gk/lockpw' && r.hidden && r.byNum && r.byName && r.lock, r);
+      await Q.close(); }
+    // resetlink: Reset password in Members also gives a link; the link sets a new password and can change the name
+    { const r = await A.evaluate(async () => { const kf = FEAT.resetlink; FEAT.resetlink = true; location.hash = 'admin'; route(); await new Promise(z => setTimeout(z, 500));
+        const b = document.querySelector('[data-act="reset"]'); if (!b) { FEAT.resetlink = kf; return {skip: true}; }
+        b.click(); await new Promise(z => setTimeout(z, 1200)); const l = document.querySelector('[data-rlcopy]'); const url = l ? l.dataset.rlcopy : '';
+        FEAT.resetlink = kf; location.hash = ''; return {url}; });
+      ok('Reset password in Members gives a link to send', r.skip || /#reset-[A-Z0-9]{8}$/.test(r.url), r); }
+    { const Q = await page();
+      const code = await Q.evaluate(async () => { const c = await auth.createUserWithEmailAndPassword('m-rltest@gittys-kitchen.app', 'old-pass-1'); const uid = c.user.uid;
+        await db.collection('users').doc(uid).set({name: 'Reset Linker', status: 'approved', created: Date.now(), favs: ['x1']});
+        await db.collection('names').doc('reset linker').set({uid, email: 'm-rltest@gittys-kitchen.app'});
+        await auth.signOut(); await db.collection('resets').doc('RLTEST99').set({key: 'reset linker', uid, by: 'admin', created: Date.now(), expires: Date.now() + 86400000});
+        return 'RLTEST99'; });
+      await Q.goto(F + '#reset-' + code); await Q.reload(); await Q.waitForTimeout(1200);
+      const shown = await Q.locator('#rl-nm').inputValue().catch(() => '');
+      await Q.fill('#rl-nm', 'Reset Linker Two'); await Q.fill('#rl-pw', 'new-pass-2'); await Q.fill('#rl-pw2', 'new-pass-2'); await Q.click('.primary'); await Q.waitForTimeout(4000);
+      const r = await Q.evaluate(async () => ({name: profile && profile.name, favs: profile && profile.favs, newName: (await db.collection('names').doc('reset linker two').get()).exists, oldName: (await db.collection('names').doc('reset linker').get()).exists, hash: location.hash, used: (await db.collection('resets').doc('RLTEST99').get()).exists}));
+      ok('a reset link opens a page for that profile, sets a new password and changes the name', shown === 'Reset Linker' && r.name === 'Reset Linker Two' && r.newName && !r.oldName && !r.used && !/reset/.test(r.hash) && (r.favs || []).includes('x1'), {shown, ...r});
+      await Q.goto(F + '#reset-' + code); await Q.reload(); await Q.waitForTimeout(1200);
+      ok('…and works only once', /doesn't work anymore/.test(await Q.locator('#app').innerText()));
+      await Q.close(); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();

@@ -123,6 +123,7 @@ body.split-on{padding:0!important;overflow:hidden}
 body.in-pane .updbar,body.in-pane .pvbar{display:none!important}
 .ed-fix{border:1px dashed var(--accent);background:var(--accent-soft);display:grid;gap:6px;margin-top:14px}.ed-fix ul{margin:4px 0 0;padding-left:20px}.ed-fix-check{color:#8a4b00}.bin-who{font-size:14px;color:var(--ink)}.bin-who i{color:var(--muted)}
 .g-ask{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;font-size:14px;font-weight:600}
+.rl-link{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.rl-link input{flex:1;min-width:180px;font-size:13px;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px}
 .upd-acts{display:flex;flex-direction:column;gap:6px;flex:none;max-width:48%}.upd-for{font-size:12px;font-weight:700;color:var(--muted)}.upd-list li.no{opacity:.8}.upd-list li.no .upd-state{color:#a33}
 .upd-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
 .upd-tabs button{padding:11px 10px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
@@ -1495,7 +1496,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "4.99";
+const WEB_VERSION = "5.02";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1550,6 +1551,9 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["resetlink","5.02","2026-11-30","Reset links","In Members, “Reset password” now also gives a link (with Copy link and Send…). Send it to the person: it opens a page for their profile where they set a new password – no name or code to type – and can change their name too. Like the code, it works once, for 2 days. The code still works as before.",false],
+  ["signinany","5.01","2026-11-30","Sign in with your email, name or account number","Everyone can sign in with their email, their name, or their account number (like 7 or #7) and their password. People who sign in with their own email keep it private: it is stored locked with their password, so nobody can see it. Name and number start working for someone after they sign in once with this update (or change their password, or use a reset code). Someone without an email signs in with their name or number.",false],
+  ["signinwatch","5.00","2026-11-30","See sign-in problems in Members","When someone signs in and sees “Profile removed” (their sign-in has no profile – usually they used a different sign-in than the one their profile is on), or deletes their own profile, you get an alert, and it shows at the top of Members under “⚠️ Sign-in problems”: who, which sign-in, and when. If a profile with the same name or email is there, it says so, with “Reset password for …” to give them a code that gets them back into it. “Done” clears it.",false],
   ["inboxshare","4.99","2026-11-30","Share button in the inboxes","A recipe waiting in an inbox (including when you open it from Search everywhere) has a “🔗 Share” button next to its other buttons again. It opens the share panel, where you can pick members or “Make a link to send”.",false],
   ["sainbox","4.98","2026-11-30","Search everywhere opens a recipe in its own inbox","In Search everywhere, a recipe that's waiting, declined or in the Recycle bin opens in its own inbox page – the same way it looks there, with the same buttons you have in that inbox (Cleared, Edit, Decline, Move to…, Restore) – showing just that recipe. “Show the whole inbox” shows everything in it, and “← Back to the search” goes back. The share panel has a “🔗 Make a link to send” button right at the top (for any recipe that isn't public, also one still waiting): it makes the link at once, ready to copy or send to anyone – even someone without an account, who joins with it and sees only that recipe.",false],
   ["shareone","4.97","2026-11-29","Share one recipe with someone (read only)","On a recipe that isn't public – in an inbox, Private, Grandma's Hungarian Recipes, Not kosher or team only – there's “🔗 Share with someone (read only)” in the ⋮ menu; in Search everywhere it's on recipes still waiting too. Pick members by name or account number, and/or make a link for someone without an account: they ask to join with it and, once you let them in, their customer account can read that recipe. Admins share right away; when an employee shares, it goes to Needs admin approval first, and once approved, the employee gets the link on the recipe. Someone who joins from a link gets a link-only account: it shows only the recipes shared with them, and they can tap “Ask for a full account” – you get an alert, and in Members (“🔗 Link-only accounts”) you make them a customer or an employee. They get a notice and can read just that recipe, read only, under “Shared with you” on their home page and in My recipes. They can't change it unless you give them that inbox. Looking at the app as that person shows it the same way. The recipe says who it's shared with, and you can take anyone off.",false],
@@ -1875,12 +1879,55 @@ async function checkConfirmed(quiet){
 }
 setInterval(()=>{ if(state==="unverified" && !document.hidden) checkConfirmed(true); }, 5000);
 document.addEventListener("visibilitychange", ()=>{ if(state==="unverified" && !document.hidden) checkConfirmed(true); });
+// signinany: sign in with your email, your name or your account number. Someone who signs in with their own email has
+// their email kept private: it's stored on their name (names/{name}.lock) and number (numLocks/{no}) locked with their
+// password (PBKDF2 + AES-GCM), so only the right password opens it. The locks are made when they sign in, change their
+// password or use a reset code, once the update is on for them; without a lock, name sign-in works as before.
+const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), unb64 = t => Uint8Array.from(atob(t), c=>c.charCodeAt(0));
+async function lockKey(pw, salt){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:200000, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+}
+async function makeLock(email, pw){
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM", iv}, await lockKey(pw, salt), new TextEncoder().encode(email));
+  return {s:b64(salt), iv:b64(iv), ct:b64(ct)};
+}
+async function openLock(l, pw){
+  try{ const pt=await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(l.iv)}, await lockKey(pw, unb64(l.s)), unb64(l.ct)); return new TextDecoder().decode(pt); }
+  catch(e){ return ""; }
+}
+async function writeLocks(pw){
+  if(!pw || !window.crypto || !crypto.subtle) return;
+  for(let i=0; i<40 && !(profile && profile.status==="approved" && auth.currentUser && me===auth.currentUser.uid); i++) await new Promise(z=>setTimeout(z,500));
+  await new Promise(z=>setTimeout(z,1500));   // after syncMyEmail has tidied the name
+  const u=auth&&auth.currentUser; if(!u || !u.email || !profile || profile.status!=="approved" || me!==u.uid || !feat("signinany")) return;
+  try{
+    const lock=await makeLock(u.email, pw), nk=nameKey(profile.name);
+    const n=await db.collection("names").doc(nk).get();
+    if(n.exists && n.data().uid===u.uid && !n.data().email) await db.collection("names").doc(nk).update({lock});
+    if(profile.no) await db.collection("numLocks").doc(String(profile.no)).set({uid:u.uid, lock});
+  }catch(e){}
+}
+async function signInLocked(lock, pw){
+  const em = await openLock(lock, pw);
+  if(!em) throw {code:"gk/lockpw"};
+  try{ await auth.signInWithEmailAndPassword(em, pw); }
+  catch(e){ if(e && /invalid-credential|wrong-password|user-not-found/.test(e.code||"")) throw {code:"gk/lockpw"}; throw e; }
+}
 async function signIn(name,pw){
-  if(name.includes("@")){ await auth.signInWithEmailAndPassword(name.trim(), pw); return; }
+  if(name.includes("@")){ await auth.signInWithEmailAndPassword(name.trim(), pw); writeLocks(pw); return; }
+  const num = name.trim().replace(/^(#|no\.?\s*)/i,"");
+  if(/^\d{1,7}$/.test(num)){
+    const d = await db.collection("numLocks").doc(num).get();
+    if(!d.exists || !d.data().lock) throw {code:"gk/nonum"};
+    await signInLocked(d.data().lock, pw); writeLocks(pw); return;
+  }
   const n = await db.collection("names").doc(nameKey(name)).get();
   if(!n.exists) throw {code:"gk/noname"};
+  if(!n.data().email && n.data().lock){ await signInLocked(n.data().lock, pw); writeLocks(pw); return; }
   if(!n.data().email) throw {code:"gk/useemail"};
-  try{ await auth.signInWithEmailAndPassword(n.data().email, pw); }
+  try{ await auth.signInWithEmailAndPassword(n.data().email, pw); writeLocks(pw); }
   catch(e){ if(e && /invalid-credential|wrong-password|user-not-found/.test(e.code||"")) throw {code:"gk/nameorpw"}; throw e; }
 }
 // When someone added their email in My profile: once confirmed, keep their profile and sign-in name up to date
@@ -1923,8 +1970,30 @@ async function removeMember(m){
   await db.collection("names").doc(nameKey(m.name)).delete().catch(()=>{});
   await db.collection("users").doc(m.uid).delete();
 }
+// signinwatch: admins see sign-in problems – someone who lands on “Profile removed”, or deletes their own profile –
+// with an alert, and in Members (“Sign-in problems”), matched to a profile with the same name or email if there is one
+function reportSignin(kind, cu, name){
+  if(!feat("signinwatch") || !db || !cu || reportSignin.sent===kind+cu.uid) return; reportSignin.sent=kind+cu.uid;
+  const nm = String(name || store("gk-lastname") || authDraft.nm || "").slice(0,60), em = realEmail(cu.email) ? String(cu.email).slice(0,120) : "";
+  db.collection("signinIssues").doc(cu.uid).set({kind, name:nm.includes("@")?"":nm, email:em, at:Date.now()}).catch(()=>{});
+  notifyAdmin(kind==="deleted" ? `${nm||"Someone"} deleted their profile` : `${nm||em||"Someone"} signed in without a profile`,
+    kind==="deleted" ? `${nm||"A member"} tapped Delete my profile.` : `They see “Profile removed”${em?` (sign-in ${em})`:""}. Check Members → Sign-in problems.`, "#admin", "warning");
+}
+async function signinIssuesHTML(){
+  if(!feat("signinwatch") || !isAdmin() || !db || offline) return "";
+  let L=[]; try{ L=(await db.collection("signinIssues").get()).docs.map(d=>Object.assign({uid:d.id}, d.data())).sort((a,b)=>(b.at||0)-(a.at||0)); }catch(e){ return ""; }
+  if(!L.length) return "";
+  const match = x => members.find(m=>m.uid!==x.uid && m.status==="approved" && ((x.email && (m.email||"").toLowerCase()===x.email.toLowerCase()) || (x.name && m.name.toLowerCase()===x.name.toLowerCase())));
+  return `<div class="panel-a" id="si-panel"><h3>⚠️ Sign-in problems <span class="count">${L.length}</span></h3>
+    <p class="hint">People who signed in with a sign-in that has no profile (they see “Profile removed”), or who deleted their own profile.</p>
+    <ul class="mlist">${L.map(x=>{ const m=match(x);
+      return `<li class="mrow"><div class="mwho"><b>${esc(x.name||x.email||"Unknown")}</b><span>${x.kind==="deleted"?"Deleted their own profile":"Signed in without a profile"}${x.email?` · ${esc(x.email)}`:""} · ${fmtDate(x.at)}</span>
+        <span class="hint">${m ? `Their profile is here: <b>${esc(m.name)}</b>${m.no?` (no. ${esc(String(m.no))})`:""}. Give them a reset code so they get back into it.` : x.kind==="deleted" ? "They can ask to join again." : "No profile with that name or email – they can ask to join."}</span></div>
+        <div class="macts">${m?`<button type="button" class="btn solid" data-sireset="${esc(m.uid)}">Reset password for ${esc(m.name)}</button>`:""}<button type="button" class="btn" data-siclear="${esc(x.uid)}">Done</button></div></li>`; }).join("")}</ul></div>`;
+}
 async function deleteMe(){
   const u=auth.currentUser, name=myName();
+  reportSignin("deleted", u, name);
   if(feat("safedelete")){   // name and profile go together, or nothing changes and they're told
     pendingCreate=true;
     try{
@@ -1993,6 +2062,64 @@ function loadRejoinFeat(){
 const CODE_ABC="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 function makeCode(n){ const a=new Uint32Array(n); crypto.getRandomValues(a); return Array.from(a,x=>CODE_ABC[x%CODE_ABC.length]).join(""); }
 const fmtCode = c => c.match(/.{1,4}/g).join("-");
+// resetlink: a reset code as a link (…#reset-CODE). Opening it shows a page to set a new password, and change the name if they
+// like, without typing the name or the code. It works for anyone who has the link; the button to make one is behind feat("resetlink").
+let RESET_LINK = (location.hash.match(/^#reset-([A-Za-z0-9-]{8,30})$/)||[])[1] || "", RESET_INFO = null;
+const resetUrl = code => location.origin + location.pathname + "#reset-" + code;
+const keyToName = k => String(k||"").replace(/(^|[\s-])(\S)/g, (m,a,b)=>a+b.toUpperCase());
+function leaveResetLink(){ RESET_LINK=""; RESET_INFO=null; history.replaceState(null, "", location.pathname + location.search); route(); }
+async function resetLinkPage(msg){
+  const code = cleanCode(RESET_LINK);
+  if(!RESET_INFO){
+    shell(`<div class="wait"><span class="spin" aria-hidden="true"></span><h2>Opening your link</h2><p class="sub">One moment…</p></div>`);
+    try{ const d=await db.collection("resets").doc(code).get(); RESET_INFO = d.exists ? d.data() : {bad:true}; }catch(e){ RESET_INFO={err:true}; }
+    if(RESET_LINK) resetLinkPage();
+    return;
+  }
+  const R = RESET_INFO;
+  if(R.bad || R.err || (R.expires && R.expires<Date.now())){
+    const F = shell(`<h2>${R.err?"Couldn't open the link":"This link doesn't work anymore"}</h2>
+      <p class="sub">${R.err?"Check your connection and open the link again.":`It was already used, or it's more than 2 days old. Ask ${esc(ADMIN_NAME)} for a new one.`}</p>
+      <button type="button" class="primary" id="rl-out">Go to sign in</button>`);
+    F.querySelector("#rl-out").onclick=leaveResetLink; return;
+  }
+  const cu = auth && auth.currentUser;
+  const F = shell(`<h2>Set a new password</h2>
+    <p class="sub">This link is for your profile. Your favorites and everything else stay.</p>
+    <div class="field"><label for="rl-nm">Your name <small>(change it if you like)</small></label><input id="rl-nm" type="text" autocomplete="name" maxlength="40" value="${esc(keyToName(R.key))}"></div>
+    <div class="field"><label for="rl-pw">New password</label><input id="rl-pw" type="password" autocomplete="new-password" placeholder="At least 6 characters"></div>
+    <div class="field"><label for="rl-pw2">Confirm new password</label><input id="rl-pw2" type="password" autocomplete="new-password"></div>
+    ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:""}
+    <button class="primary" type="submit">Save</button>
+    ${cu&&profile&&profile.name?`<p class="hint">You're signed in as ${esc(profile.name)} on this phone. Saving signs you out and into this profile.</p>`:""}
+    <p class="switch"><button type="button" class="link" id="rl-cancel">Cancel</button></p>`);
+  const nm=F.querySelector("#rl-nm"); let nameEdited=false; nm.oninput=()=>{ nameEdited=true; };
+  F.querySelector("#rl-cancel").onclick=leaveResetLink;
+  F.querySelector("#rl-pw").focus();
+  F.onsubmit = async e=>{
+    e.preventDefault();
+    const btn=F.querySelector(".primary"); if(btn.disabled) return;
+    const p=F.querySelector("#rl-pw").value, newName=cleanName(nm.value);
+    if(nameEdited && newName.length<2) return resetLinkPage("Enter your full name.");
+    if(nameEdited && /[\/]/.test(newName)) return resetLinkPage("Names can't include a slash (/).");
+    if(p.length<6) return resetLinkPage("Choose a new password with at least 6 characters.");
+    if(p!==F.querySelector("#rl-pw2").value) return resetLinkPage("The two passwords don't match. Type them again.");
+    btn.disabled=true; btn.textContent="Saving…";
+    try{
+      if(auth.currentUser){ await auth.signOut(); await new Promise(z=>setTimeout(z,300)); }
+      await recoverAccount(R.key, code, p);
+    }catch(err){ RESET_INFO=null; return resetLinkPage(errText(err)); }
+    RESET_LINK=""; RESET_INFO=null; history.replaceState(null, "", location.pathname + location.search);
+    writeLocks(p);
+    let note="New password saved";
+    if(nameEdited && nameKey(newName)!==R.key){
+      for(let i=0; i<40 && !(profile && auth.currentUser && me===auth.currentUser.uid && profile.status==="approved"); i++) await new Promise(z=>setTimeout(z,300));
+      try{ await renameMe(newName); store("gk-lastname", newName); note="New password and name saved"; }
+      catch(err){ note = err && err.code==="gk/taken" ? "New password saved. That name is taken, so your name stayed the same." : "New password saved. Your name couldn't be changed – try again in My profile."; }
+    } else store("gk-lastname", keyToName(R.key));
+    route(); setTimeout(()=>toast(note), 600);
+  };
+}
 const cleanCode = c => String(c||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 async function issueReset(m){
   const code=makeCode(8);
@@ -2051,6 +2178,8 @@ function errText(e){
   if(c==="gk/badcode") return "That code doesn't match this name. Check both and try again.";
   if(c==="gk/oldcode") return "That code has expired. Ask "+ADMIN_NAME+" for a new one.";
   if(c==="gk/emailtaken") return "That email already has a profile. Sign in with it, or tap “Forgot your password?”.";
+  if(c==="gk/nonum") return "That account number can't sign in yet. Sign in once with your email or name – after that your number works too.";
+  if(c==="gk/lockpw") return "The password isn't right. If you changed it lately, sign in once with your email, then your name and number work again.";
   if(c==="gk/useemail") return "This profile signs in with its email. Type your email instead of your name.";
   if(c==="gk/nameorpw") return "That password isn't right. If you added an email to your profile, sign in with the email.";
   if(c==="auth/invalid-email") return "That email doesn't look right. Check it and try again.";
@@ -2750,6 +2879,7 @@ function gate(msg){
   if(state==="denied"){ shell(`<h2>Request not approved</h2><p class="sub">${A} hasn't approved access for ${esc(myName())}. If you think this is a mistake, contact ${A}.</p><button class="btn" type="button" data-signout style="padding:12px">Sign out</button>`); return; }
   if(state==="removed"){
     const cu=auth&&auth.currentUser;
+    reportSignin("removed", cu);
     if(cu && realEmail(cu.email)) loadRejoinFeat();
     if(feat("rejoin") && cu && realEmail(cu.email)){
       const F=shell(`<h2>Profile removed</h2><p class="sub">This profile is no longer on the member list. You can ask to join again with the same sign-in (${esc(cu.email)}), and ${A} will be asked to approve it.</p>
@@ -2798,8 +2928,8 @@ function authScreen(msg){
       <p class="switch"><button type="button" class="link" data-mode="signin">Back to sign in</button></p>`;
   } else {
     inner = `<h2>Sign in</h2>
-      <p class="sub">Members only. Enter your email, or the name you joined with.</p>
-      <div class="field"><label for="nm">Your email or name</label><input id="nm" type="text" autocomplete="username" maxlength="100" value="${esc(store("gk-lastname")||"")}"></div>
+      <p class="sub">Members only. Enter your email, or the name you joined with${feat("signinany")?", or your account number":""}.</p>
+      <div class="field"><label for="nm">${feat("signinany")?"Your email, name or account number":"Your email or name"}</label><input id="nm" type="text" autocomplete="username" maxlength="100" value="${esc(store("gk-lastname")||"")}"></div>
       <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div>
       ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:""}
       <button class="primary" type="submit">Sign in</button>
@@ -2836,7 +2966,7 @@ function authScreen(msg){
       if(p.length<6) return gate("Choose a new password with at least 6 characters.");
       if(p!==F.querySelector("#pw2").value) return gate("The two passwords don't match. Type them again.");
       btn.disabled=true; btn.textContent="Saving…";
-      try{ store("gk-lastname", name); await recoverAccount(name, code, p); authMode="signin"; setTimeout(()=>toast("New password saved"),600); }
+      try{ store("gk-lastname", name); await recoverAccount(name, code, p); writeLocks(p); authMode="signin"; setTimeout(()=>toast("New password saved"),600); }
       catch(err){ gate(errText(err)); }
       return;
     }
@@ -2883,7 +3013,7 @@ function adminPage(){
   const unv=members.filter(m=>m.status==="unverified"), pend=members.filter(m=>m.status==="pending"), appr=members.filter(m=>m.status==="approved"), den=members.filter(m=>m.status==="denied");
   const row = (m,acts) => `<li class="mrow"><span class="avatar">${esc(initial(m.name))}</span>
       <div class="mwho"><b>${esc(m.name)}${m.status==="approved"?` <span class="tag role-${roleOf(m)}">${ROLE_LABEL[roleOf(m)]}</span>`:""}</b><span>${m.status==="pending"?"Asked to join":m.status==="unverified"?"Signed up":"Joined"} ${fmtDate(m.created)}${m.no?` · no. ${m.no}`:""}${m.email?` · ${esc(m.email)}`:""}</span></div>
-      <div class="macts">${acts}</div>${shownCodes[m.uid]?`<div class="codebox"><div>Reset code for ${esc(m.name)}: <b>${fmtCode(shownCodes[m.uid])}</b> <button type="button" class="btn" data-copy="${shownCodes[m.uid]}">Copy</button></div><p class="hint">Works once, for 2 days. On the sign-in page they tap “Forgot your password?” and enter their name, this code and a new password. Their favorites and everything else stay.</p></div>`:""}</li>`;
+      <div class="macts">${acts}</div>${shownCodes[m.uid]?`<div class="codebox"><div>Reset code for ${esc(m.name)}: <b>${fmtCode(shownCodes[m.uid])}</b> <button type="button" class="btn" data-copy="${shownCodes[m.uid]}">Copy</button></div>${feat("resetlink")?`<div class="rl-link"><input type="text" readonly value="${esc(resetUrl(shownCodes[m.uid]))}" aria-label="Reset link for ${esc(m.name)}"> <button type="button" class="btn solid" data-rlcopy="${esc(resetUrl(shownCodes[m.uid]))}">Copy link</button>${navigator.share?` <button type="button" class="btn" data-rlsend="${esc(resetUrl(shownCodes[m.uid]))}" data-rlname="${esc(m.name)}">Send…</button>`:""}</div><p class="hint">Send them the link: it opens a page where they set a new password, and can change their name too. Or give them the code: </p>`:""}<p class="hint">Works once, for 2 days. On the sign-in page they tap “Forgot your password?” and enter their name, this code and a new password. Their favorites and everything else stay.</p></div>`:""}</li>`;
   const btn = (act,m,label,cls) => `<button type="button" class="btn ${cls||""}" data-act="${act}" data-uid="${esc(m.uid)}">${label}</button>`;
   const list = (arr,f,empty) => arr.length ? `<ul class="mlist">${arr.map(f).join("")}</ul>` : `<p class="hint mempty">${empty}</p>`;
   // The owner can't be changed by anyone; only the owner makes or removes admins; nobody changes themselves here.
@@ -2895,8 +3025,10 @@ function adminPage(){
     <div class="perm-h">Everyday</div>${pubAllow().map(x=>permRow(m,x)).join("")}
     <div class="perm-h">Extra</div>${extraPerms().map(x=>permRow(m,x)).join("")}
     ${Object.keys(m.perms||{}).length?`<button type="button" class="link" data-preset="${esc(m.uid)}" style="margin-top:6px;font-size:13px">Use Employee settings for everything</button>`:""}</div>`;
+  const siSlot = feat("signinwatch") ? `<div id="si-slot"></div>` : "";
   const lo = feat("shareone") ? appr.filter(m=>m.linkOnly && roleOf(m)==="public").sort((a,b)=>(b.upgradeAsk||0)-(a.upgradeAsk||0)) : [];
   app.innerHTML = `<section class="wrap admin">
+    ${siSlot}
     ${lo.length?`<div class="panel-a"><h3>🔗 Link-only accounts ${lo.filter(m=>m.upgradeAsk).length?`<span class="count">${lo.filter(m=>m.upgradeAsk).length} asking</span>`:""}</h3>
       <p class="hint">They joined from a recipe link and see only the recipes shared with them.</p>
       <ul class="mlist">${lo.map(m=>`<li class="mrow"><span class="avatar">${esc(initial(m.name))}</span><div class="mwho"><b>${esc(m.name)}${m.no?` <small>no. ${esc(String(m.no))}</small>`:""}</b><span>${m.upgradeAsk?`<span class="pill wait">Asked for a full account · ${fmtDate(m.upgradeAsk)}</span>`:"Link only"}</span></div>
@@ -2923,6 +3055,8 @@ function adminPage(){
     try{ await db.collection("users").doc(m.uid).update({role:s.value}); toast(`${m.name} is now ${ROLE_LABEL[s.value].toLowerCase()==="admin"?"an admin":ROLE_LABEL[s.value].toLowerCase()}`); }
     catch(e){ s.disabled=false; toast("Couldn't change the role. Check your connection."); adminPage(); } });
   app.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>copyText(fmtCode(b.dataset.copy)));
+  app.querySelectorAll("[data-rlcopy]").forEach(b=>b.onclick=()=>copyText(b.dataset.rlcopy));
+  app.querySelectorAll("[data-rlsend]").forEach(b=>b.onclick=()=>navigator.share({title:"Gitty's Kitchen", text:`${b.dataset.rlname}, here's a link to set a new password for Gitty's Kitchen (works once, for 2 days):`, url:b.dataset.rlsend}).catch(()=>{}));
   app.querySelectorAll("[data-act]").forEach(b=>b.onclick=async()=>{
     const m=members.find(x=>x.uid===b.dataset.uid); if(!m) return;
     const act=b.dataset.act;
@@ -2949,6 +3083,9 @@ function adminPage(){
     try{ await db.collection("users").doc(m.uid).update({linkOnly:false, upgradeAsk:0, role:b.dataset.upgrade}); Object.assign(m, {linkOnly:false, upgradeAsk:0, role:b.dataset.upgrade});
       notifyPeople([m.uid], "Your account was upgraded", b.dataset.upgrade==="employee" ? "You're on the team now. Open Gitty's Kitchen." : "You can see the whole cookbook now.", "#", "tada");
       toast(`${m.name} is ${b.dataset.upgrade==="employee"?"an employee":"a customer"} now`); adminPage(); }catch(e){ b.disabled=false; toast("Couldn't save. Check your connection."); } });
+  if(feat("signinwatch")) signinIssuesHTML().then(h=>{ const sl=document.getElementById("si-slot"); if(!sl || !h) return; sl.innerHTML=h;
+    sl.querySelectorAll("[data-siclear]").forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await db.collection("signinIssues").doc(b.dataset.siclear).delete(); b.closest("li").remove(); }catch(e){ b.disabled=false; toast("Couldn't save. Check your connection."); } });
+    sl.querySelectorAll("[data-sireset]").forEach(b=>b.onclick=()=>{ const t=[...app.querySelectorAll('[data-act="reset"]')].find(x=>x.dataset.uid===b.dataset.sireset); if(t){ t.scrollIntoView({block:"center"}); t.click(); } else toast("Open their name below to reset the password."); }); });
 }
 const INBOX_PERMS = [["yoely",""+YO()+""],["proofread","1. Need to proofread"],["review","2. For approval"],["release","3. Ready to release"],["answer","Recipe requests"],["inbox","Suggestions & comments"],["ratings","Likes & dislikes"]];
 const isInboxPerm = k => INBOX_PERMS.some(x=>x[0]===k) || k==="hu";
@@ -8468,7 +8605,7 @@ async function profilePage(mode){
       const u=auth.currentUser;
       await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, oldp));
       await u.updatePassword(np);
-      F.reset(); toast("Password changed");
+      F.reset(); toast("Password changed"); writeLocks(np);
     }catch(x){ const c=(x&&x.code)||""; fail(/wrong-password|invalid-credential|invalid-login/.test(c) ? "Your current password isn't right." : errText(x)); }
     btn.disabled=false; btn.textContent="Change password";
   };
@@ -8756,6 +8893,7 @@ function restorePane(){ if(!paneRestore || state!=="approved") return; const R=p
 
 function routePage(){
   closeMenu(); stopRecipePhotos();
+  if(RESET_LINK && state!=="loading" && db){ document.body.classList.add("out"); resetLinkPage(); return; }
   if(state!=="approved"){ document.body.classList.add("out"); gate(); return; }
   document.body.classList.remove("out");
   if(goAfterSignIn()) return;

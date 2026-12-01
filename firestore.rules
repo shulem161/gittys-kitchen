@@ -316,6 +316,28 @@ service cloud.firestore {
     }
 
     // One entry per member name, so every name is unique.
+    // Sign-in problems (5.00): someone signed in without a profile, or who deleted their own, tells the admins
+    match /signinIssues/{uid} {
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['kind', 'name', 'email', 'at'])
+        && request.resource.data.kind in ['removed', 'deleted']
+        && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 60
+        && request.resource.data.get('email', '') is string && request.resource.data.get('email', '').size() <= 120;
+      allow read, delete: if isAdmin();
+    }
+    // Sign in with name or account number (5.01): the email, locked with the person's password
+    function lockOk(l) {
+      return l is map && l.keys().hasOnly(['s', 'iv', 'ct'])
+        && l.s is string && l.s.size() <= 40 && l.iv is string && l.iv.size() <= 40 && l.ct is string && l.ct.size() <= 400;
+    }
+    match /numLocks/{no} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'lock']) && lockOk(request.resource.data.lock)
+        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('no', '')) == no;
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
     match /names/{key} {
       allow get: if true;
       allow list: if false;
@@ -323,6 +345,10 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'email']);
       allow delete: if (isAdmin() && canManage(resource.data.uid)) || (signedIn() && resource.data.uid == request.auth.uid);
+      // Its owner (signing in with their own email) puts their locked email on it (5.01).
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lock'])
+        && resource.data.get('email', '') == '' && lockOk(request.resource.data.lock);
       // Someone who now signs in with their own email clears the made-up address on their name.
       allow update: if signedIn() && resource.data.uid == request.auth.uid
         && request.resource.data.uid == request.auth.uid

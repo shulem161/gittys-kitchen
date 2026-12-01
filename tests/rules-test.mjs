@@ -677,6 +677,27 @@ await check('an admin can make a link to a waiting recipe', assertSucceeds(setDo
 await check('someone with it can claim it', assertSucceeds(setDoc(doc(as('cred2'), 'shareAccess', 's-shr_cred2'), { rid: 's-shr', uid: 'cred2', code: 'subcode12345', at: 1, kind: 'sub' })));
 await check('…and read that waiting recipe', assertSucceeds(getDoc(doc(as('cred2'), 'submissions', 's-shr'))));
 
+// Sign-in problems (5.00)
+await check('someone signed in without a profile can tell the admins', assertSucceeds(setDoc(doc(as('lostone'), 'signinIssues', 'lostone'), { kind: 'removed', name: 'Lost One', email: '', at: 1 })));
+await check('…but not for someone else', assertFails(setDoc(doc(as('lostone'), 'signinIssues', 'someoneelse'), { kind: 'removed', name: 'X', email: '', at: 1 })));
+await check("…and members can't read them", assertFails(getDoc(doc(G, 'signinIssues', 'lostone'))));
+await check('admins read them', assertSucceeds(getDoc(doc(A, 'signinIssues', 'lostone'))));
+await check('admins clear them', assertSucceeds(deleteDoc(doc(A, 'signinIssues', 'lostone'))));
+// Sign in with name or account number (5.01)
+{ const L = { s: 'c2FsdA==', iv: 'aXZpdml2aXZpdml2', ct: 'Y2lwaGVy' };
+  await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+    await setDoc(doc(d, 'users', 'numowner'), { name: 'Num Owner', status: 'approved', no: 4242 });
+    await setDoc(doc(d, 'names', 'num owner'), { uid: 'numowner', email: '' });
+    await setDoc(doc(d, 'names', 'fake owner'), { uid: 'fakeowner', email: 'm1@gittys-kitchen.app' }); });
+  await check('a member locks their email under their own account number', assertSucceeds(setDoc(doc(as('numowner'), 'numLocks', '4242'), { uid: 'numowner', lock: L })));
+  await check("…but not under someone else's number", assertFails(setDoc(doc(as('numowner'), 'numLocks', '4243'), { uid: 'numowner', lock: L })));
+  await check("…and nobody else can take over their number", assertFails(setDoc(doc(as('fakeowner'), 'numLocks', '4242'), { uid: 'fakeowner', lock: L })));
+  await check('anyone can look up a number to sign in (it is locked), but not list them', assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'numLocks', '4242'))));
+  await check('…not list them', assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'numLocks'))));
+  await check('a member puts their locked email on their name', assertSucceeds(updateDoc(doc(as('numowner'), 'names', 'num owner'), { lock: L })));
+  await check("…but can't change anything else with it", assertFails(updateDoc(doc(as('numowner'), 'names', 'num owner'), { lock: L, uid: 'x' })));
+  await check("…and can't lock a name that isn't theirs", assertFails(updateDoc(doc(as('fakeowner'), 'names', 'num owner'), { lock: L }))); }
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
