@@ -25,6 +25,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
   // Stand-in for the AI recipe reader (Firebase AI Logic)
   await ctx.route(/firebasejs\/12\.\d+\.\d+\/firebase-app\.js/, r => r.fulfill({contentType: 'text/javascript', headers: {'access-control-allow-origin': '*'}, body: 'export function getApps(){return []} export function initializeApp(c,n){return {name:n}}'}));
   await ctx.route(/firebasejs\/12\.\d+\.\d+\/firebase-ai\.js/, r => r.fulfill({contentType: 'text/javascript', headers: {'access-control-allow-origin': '*'}, body: 'export class GoogleAIBackend{} export function getAI(){return {}} export function getGenerativeModel(){return {generateContent: async()=>({response:{text:()=>JSON.stringify({title:"Scanned Test Cake",category:"Cakes",from:"",note:"",parts:[{type:"ingredients",heading:"",items:["2 cups flour"]},{type:"method",heading:"",items:["Bake at 350°F"]}]})}})}}'}));
+  // Stand-in for Firebase App Check (appcheck): records the site key it was given
+  await ctx.route(/firebasejs\/12\.\d+\.\d+\/firebase-app-check\.js/, r => r.fulfill({contentType: 'text/javascript', headers: {'access-control-allow-origin': '*'}, body: 'export class ReCaptchaEnterpriseProvider{constructor(k){this.key=k}} export function initializeAppCheck(app,o){ window.__appCheckKey = o.provider.key; return {}; }'}));
   await ctx.route(/version\.json/, r => r.fulfill({contentType: 'application/json', body: '{"web":"0","apk":0}'}));
   const notes = [], ntfyPaths = []; await ctx.route(/ntfy\.sh/, r => { notes.push(new URL(r.request().url()).searchParams.get('title')); ntfyPaths.push(new URL(r.request().url()).pathname); r.fulfill({status: 200, body: '{}', headers: {'access-control-allow-origin': '*'}}); });
   // A recipe's options sit in its ⋮ menu: like a person would, open the menu first when clicking one of them
@@ -940,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*94 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 94));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*97 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 97));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 94, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 97, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -954,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /93/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /96/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1458,8 +1460,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         await db.collection('signinIssues').doc('lost-uid-1').set({kind: 'removed', name: m.name, email: '', at: Date.now()});
         location.hash = 'admin'; route(); await new Promise(z => setTimeout(z, 1200)); const p = document.getElementById('si-panel'); const t = p ? p.innerText : '';
         const reset = !!(p && p.querySelector('[data-sireset="' + m.uid + '"]'));
-        if (p) p.querySelector('[data-siclear]').click(); await new Promise(z => setTimeout(z, 500));
-        const left = (await db.collection('signinIssues').get()).docs.length;
+        if (p) p.querySelector('[data-siclear="lost-uid-1"]').click(); await new Promise(z => setTimeout(z, 500));
+        const left = (await db.collection('signinIssues').get()).docs.filter(d => d.id === 'lost-uid-1').length;
         FEAT.signinwatch = kf; location.hash = ''; return {t, reset, name: m.name, left}; });
       ok('Members shows sign-in problems, matched to the profile with the same name, with a reset button; Done clears it', r.skip || (/Sign-in problems/.test(r.t) && r.t.includes(r.name) && r.reset && r.left === 0), r); }
     // signinany: after signing in once, a member signs in with their account number or name; the email is stored locked
@@ -1553,6 +1555,39 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         const chip = document.querySelector('[data-updlvl="team"]'); const chipOn = !!(chip && chip.classList.contains('on'));
         store('gk-updlvl', ''); store('gk-updtab', 'wait'); FEAT = keep; FEAT.updlevels = kf; location.hash = ''; return {rows, chipOn}; });
       ok('Approved updates show who has each one, and one group at a time', r.chipOn && r.rows.length >= 1 && r.rows.every(c => /lvl-team/.test(c)), r); }
+    // viewexact: “Log in as…” shows the person's own Recently opened (read fresh from their profile), not yours
+    { const r = await A.evaluate(async () => { const keep = FEAT.viewexact; FEAT.viewexact = true;
+        const m = members.find(x => x.uid !== me && x.status === 'approved'); if (!m) { FEAT.viewexact = keep; return {skip: true}; }
+        const theirs = RECIPES.slice(20, 22).map(r => r.id); await db.collection('users').doc(m.uid).update({opened: theirs});
+        const mine = openedIds().slice(); return {uid: m.uid, name: m.name, role: m.role || 'public', theirs, mine}; });
+      if (!r.skip) {
+        await A.evaluate(({uid, role}) => { const m = members.find(x => x.uid === uid); setViewAs(['employee', 'admin'].includes(role) ? role : 'public', {uid: m.uid, name: m.name, perms: m.perms || {}, favs: m.favs || []}); }, r);
+        await A.waitForTimeout(1500); const v = await A.evaluate(() => { FEAT.viewexact = true; refreshViewWho.done = false; return refreshViewWho().then(() => ({ids: openedIds(), pv: pv()})); });
+        ok('“Log in as…” shows their own Recently opened, not yours', v.pv && JSON.stringify(v.ids) === JSON.stringify(r.theirs), {v, r});
+        await A.evaluate(() => setViewAs('')); await A.waitForTimeout(1500); }
+    }
+    // resetkeep: a reset that stopped halfway is finished when they open the app, keeping their permissions
+    { const Q = await page();
+      await A.evaluate(async () => { const s = await db.collection('meta').doc('features').get(); await db.collection('meta').doc('features').set({on: Object.assign({}, (s.exists && s.data().on) || {}, {resetkeep: true})}, {merge: true}); });
+      const r = await Q.evaluate(async () => { FEAT.resetkeep = true;
+        const o = await auth.createUserWithEmailAndPassword('m-halfold@gittys-kitchen.app', 'oldpass1'); const oldUid = o.user.uid; await auth.signOut();
+        await db.collection('users').doc(oldUid).set({name: 'Half Reset', status: 'approved', role: 'employee', no: 8181, perms: {yoely: true}, favs: ['x'], created: 1});
+        await db.collection('resets').doc('HALF0001').set({key: 'half reset', uid: oldUid, by: 'admin', created: Date.now(), expires: Date.now() + 86400000});
+        const c = await auth.createUserWithEmailAndPassword('m-halfnew@gittys-kitchen.app', 'newpass1'); const uid = c.user.uid;
+        await db.collection('names').doc('half reset').set({uid, email: 'm-halfnew@gittys-kitchen.app', code: 'HALF0001'});
+        store('gk-lastname', 'Half Reset'); return {uid, oldUid}; });
+      await Q.reload(); await Q.waitForTimeout(2500);
+      const v = await Q.evaluate(async ({uid, oldUid}) => { const n = (await db.collection('users').doc(uid).get()).data() || {};
+        return {name: n.name, no: n.no, perms: n.perms, from: n.from, oldGone: !(await db.collection('users').doc(oldUid).get()).exists, state, h2: (document.querySelector('h2') || {}).textContent}; }, r);
+      ok('a reset that stopped halfway finishes by itself, keeping the number and permissions', v.name === 'Half Reset' && v.no === 8181 && v.perms && v.perms.yoely === true && v.from === r.oldUid && v.oldGone && v.state === 'approved', v);
+      await Q.close(); }
+    // Updates approved for Everyone also show on the sign-in page (before anyone signs in)
+    { const Q = await ctx.newPage(); await A.evaluate(async () => { await db.collection('meta').doc('features').set({on: Object.assign({}, FEAT, {phonesignin: true})}, {merge: true}); });
+      await Q.goto(F); await Q.waitForTimeout(1200); const lbl = await Q.locator('label[for=nm]').innerText().catch(() => '');
+      ok('updates approved for Everyone show on the sign-in page too', /Username/.test(lbl), lbl); await Q.close(); }
+    // appcheck: the AI tools start App Check with the reCAPTCHA v3 site key
+    { const r = await A.evaluate(async () => { const k = FEAT.appcheck; FEAT.appcheck = true; _aiBase = null; let ok1 = true; try { await aiModel(); } catch (e) { ok1 = false; } const got = window.__appCheckKey; FEAT.appcheck = k; _aiBase = null; return {ok1, got, key: APPCHECK_KEY}; });
+      ok('the AI tools start App Check with the Fraud Defense key (and still work while there is none)', r.ok1 && (r.key ? r.got === r.key : r.got === undefined), r); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();

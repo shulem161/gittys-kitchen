@@ -585,6 +585,8 @@ await check('sending it back to Need to proofread starts over', assertSucceeds(u
 await check('a note on it is still fine', assertSucceeds(updateDoc(doc(PR2, 'submissions', 'su1'), { proofNote: 'x', proofNoteBy: 'Pr Two', proofNoteAt: 1 })));
 // "Ask to join again": someone whose profile was removed can see the update switches and send a new request
 await check('someone without a profile can read the update switches', assertSucceeds(getDoc(doc(as('gone'), 'meta', 'features'))));
+await check('the sign-in page (not signed in) can read the update switches', assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'meta', 'features'))));
+await check('…but not change them', assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'meta', 'features'), { on: {} })));
 await check('…but not change them', assertFails(setDoc(doc(as('gone'), 'meta', 'features'), { on: {} })));
 
 // Photos of public recipes only, for customers (4.89 photopub: on once the owner approves it for everyone)
@@ -711,6 +713,13 @@ await check('admins clear them', assertSucceeds(deleteDoc(doc(ADM, 'signinIssues
   await check('putting the same phone on another profile does not take over the first one', assertSucceeds(updateDoc(doc(as('phother'), 'users', 'phother'), { phone: '18455550101' })).then(() => assertFails(setDoc(doc(as('phother'), 'phoneLocks', '18455550101'), { uid: 'phother', lock: L }))));
   await check('anyone can look up a phone number to sign in, but not list them', assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'phoneLocks', '18455550101'))).then(() => assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'phoneLocks')))));
   await check('a member removes their phone and its lock', assertSucceeds(updateDoc(doc(as('phowner'), 'users', 'phowner'), { phone: '' }).then(() => deleteDoc(doc(as('phowner'), 'phoneLocks', '18455550101'))))); }
+
+// A reset copies the employee's permissions, only as they were (5.08)
+await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
+  await setDoc(doc(d, 'users', 'rkold'), { name: 'Reset Keeper', status: 'approved', role: 'employee', no: 6161, perms: { yoely: true } });
+  await setDoc(doc(d, 'names', 'reset keeper'), { uid: 'rknew', email: 'mrk@gittys-kitchen.app', code: 'RKCODE01' }); });
+await check("a reset can't give the new sign-in more permissions", assertFails(setDoc(doc(as('rknew'), 'users', 'rknew'), { name: 'Reset Keeper', status: 'approved', role: 'employee', no: 6161, from: 'rkold', created: 1, favs: [], was: [], perms: { yoely: true, members: true } })));
+await check('a reset copies the permissions as they were', assertSucceeds(setDoc(doc(as('rknew'), 'users', 'rknew'), { name: 'Reset Keeper', status: 'approved', role: 'employee', no: 6161, from: 'rkold', created: 1, favs: [], was: [], perms: { yoely: true }, opened: ['r1'] })));
 
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);

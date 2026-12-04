@@ -260,7 +260,8 @@ service cloud.firestore {
     // Owner's view: which new features are switched on for everyone. Everyone reads it (also a removed member,
     // for "Ask to join again"); only the owner switches.
     match /meta/features {
-      allow get: if signedIn();
+      // read by everyone, signed in or not: which updates are on (the sign-in page needs the ones approved for Everyone)
+      allow get: if true;
       allow write: if isOwner() && request.resource.data.keys().hasOnly(['on', 'by', 'at']) && request.resource.data.on is map;
     }
     // History: each saved version of a recipe, kept for the team. Written once, never changed.
@@ -708,8 +709,10 @@ service cloud.firestore {
                  || (request.resource.data.status == 'pending' && request.auth.token.email_verified == true)
                  || (request.resource.data.status == 'approved' && isOwner())))
           // after a reset: copy of the old profile, same name and same approval
-          || (request.resource.data.keys().hasOnly(['name', 'status', 'created', 'favs', 'was', 'from', 'role', 'email', 'no', 'prefs', 'phone'])
+          || (request.resource.data.keys().hasOnly(['name', 'status', 'created', 'favs', 'was', 'from', 'role', 'email', 'no', 'prefs', 'phone', 'perms', 'opened'])
              && request.resource.data.get('no', 0) == get(/databases/$(database)/documents/users/$(request.resource.data.from)).data.get('no', 0)
+             // permissions only as they were (5.08)
+             && request.resource.data.get('perms', {}) == get(/databases/$(database)/documents/users/$(request.resource.data.from)).data.get('perms', {})
              && request.resource.data.from is string
              && request.resource.data.get('role', 'public') == get(/databases/$(database)/documents/users/$(request.resource.data.from)).data.get('role', 'public')
              && get(/databases/$(database)/documents/users/$(request.resource.data.from)).data.name == request.resource.data.name
