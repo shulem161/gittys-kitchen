@@ -481,6 +481,12 @@ service cloud.firestore {
         && request.resource.data.code is string
         && exists(/databases/$(database)/documents/shares/$(request.resource.data.code))
         && get(/databases/$(database)/documents/shares/$(request.resource.data.code)).data.rid == request.resource.data.rid;
+      // an admin sharing with a member gives them their own pass too (5.10)
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['rid', 'uid', 'code', 'at', 'kind'])
+        && key == request.resource.data.rid + '_' + request.resource.data.uid
+        && request.resource.data.code == 'direct'
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.uid));
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
     }

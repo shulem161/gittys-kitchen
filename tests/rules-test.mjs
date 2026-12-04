@@ -721,6 +721,11 @@ await env.withSecurityRulesDisabled(async c => { const d = c.firestore();
 await check("a reset can't give the new sign-in more permissions", assertFails(setDoc(doc(as('rknew'), 'users', 'rknew'), { name: 'Reset Keeper', status: 'approved', role: 'employee', no: 6161, from: 'rkold', created: 1, favs: [], was: [], perms: { yoely: true, members: true } })));
 await check('a reset copies the permissions as they were', assertSucceeds(setDoc(doc(as('rknew'), 'users', 'rknew'), { name: 'Reset Keeper', status: 'approved', role: 'employee', no: 6161, from: 'rkold', created: 1, favs: [], was: [], perms: { yoely: true }, opened: ['r1'] })));
 
+// Sharing gives the person their own pass (5.10)
+await check('an admin gives a member a pass to a shared recipe', assertSucceeds(setDoc(doc(ADM, 'shareAccess', 'r-hid_pub'), { rid: 'r-hid', uid: 'pub', code: 'direct', at: 1 })));
+await check("…a member can't give themselves one without a link", assertFails(setDoc(doc(PUB, 'shareAccess', 'r-old_pub'), { rid: 'r-old', uid: 'pub', code: 'direct', at: 1 })));
+await check("…and an admin can't give one to someone who isn't a member", assertFails(setDoc(doc(ADM, 'shareAccess', 'r-hid_nobody'), { rid: 'r-hid', uid: 'nobody', code: 'direct', at: 1 })));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);

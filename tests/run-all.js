@@ -942,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*97 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 97));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*98 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 98));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 97, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 98, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /96/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /97/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1588,6 +1588,16 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // appcheck: the AI tools start App Check with the reCAPTCHA v3 site key
     { const r = await A.evaluate(async () => { const k = FEAT.appcheck; FEAT.appcheck = true; _aiBase = null; let ok1 = true; try { await aiModel(); } catch (e) { ok1 = false; } const got = window.__appCheckKey; FEAT.appcheck = k; _aiBase = null; return {ok1, got, key: APPCHECK_KEY}; });
       ok('the AI tools start App Check with the Fraud Defense key (and still work while there is none)', r.ok1 && (r.key ? r.got === r.key : r.got === undefined), r); }
+    // sharekeep: sharing gives each person their own pass; un-sharing takes it away; earlier shares get passes
+    { const r = await A.evaluate(async () => { const k = FEAT.sharekeep; FEAT.sharekeep = true; const m = members.find(x => x.uid !== me && x.status === 'approved');
+        if (!m) { FEAT.sharekeep = k; return {skip: true}; }
+        await syncSharePasses('subpass1', 'sub', [m.uid], []); const a1 = (await db.collection('shareAccess').doc('subpass1_' + m.uid).get()).data() || {};
+        await syncSharePasses('subpass1', 'sub', [], [m.uid]); const gone = !(await db.collection('shareAccess').doc('subpass1_' + m.uid).get()).exists;
+        const r0 = RAW_RECIPES[3]; await db.collection('recipes').doc(r0.id).update({sharedWith: [m.uid]}); r0.sharedWith = [m.uid];
+        backfillSharePasses.done = false; await backfillSharePasses(); const back = (await db.collection('shareAccess').doc(r0.id + '_' + m.uid).get()).exists;
+        await db.collection('recipes').doc(r0.id).update({sharedWith: []}); await db.collection('shareAccess').doc(r0.id + '_' + m.uid).delete(); r0.sharedWith = [];
+        FEAT.sharekeep = k; return {a1, gone, back}; });
+      ok('sharing gives the person their own pass, un-sharing takes it away, and earlier shares get passes', r.skip || (r.a1.kind === 'sub' && r.a1.code === 'direct' && r.gone && r.back), r); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();
