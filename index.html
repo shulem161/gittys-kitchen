@@ -1508,7 +1508,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.20";
+const WEB_VERSION = "5.21";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1617,7 +1617,7 @@ const UPDATES = [
   ["creditpost","5.15","2026-12-06","Credited people: “it's coming”, and Keep me posted","When you credit someone on a recipe that isn't in the cookbook for everyone yet, they're told it's coming. They can read it (read only, no say in it), and tap “🔔 Keep me posted” to get a notice each time it moves along – being proofread, waiting for approval, in the cookbook. A credited customer can also read a published team-only recipe credited to them.",false],
   ["alertsafe","5.14","2026-12-06","The team's alert channels stay private","Customers can no longer see the names of the team's phone-alert channels. When a customer's action should alert someone on the team (like a recipe request), it rings a separate “doorbell” channel with no details – the team opens the app to see it. Everyone on the team with phone notices on should add that second name once, in Account settings → Phone notices.",false],
   ["phonesafe","5.13","2026-12-06","Phone numbers save safely","Saving a phone number now happens all at once – the number, its sign-in, and removing the old number – or nothing changes, so nobody is left unable to sign in with either number. A number that’s already on another profile is refused, both in Account settings and when you add it in Members.",false],
-  ["sharestop","5.12","2026-12-06","Stop a share link","When you share a recipe, the share panel now lists its links – when each was made and who joined through it – with “Stop this link”: it stops working, and everyone who came in through it can’t open the recipe anymore. You can also take one person off, or “Stop sharing with everyone”. Someone who opens a stopped link is told it doesn’t work anymore.",false],
+  ["sharestop","5.12","2026-12-06","Stop a share link","When you share a recipe, the share panel now lists its links – when each was made and who joined through it – with “Stop this link”: new people can't use it anymore, and everyone who already has the recipe keeps it. If you want, “Remove access to this recipe” takes just this recipe away from one person – their account stays as it is – or “Stop sharing with everyone”. Someone who opens a stopped link is told it doesn’t work anymore.",false],
   ["lockhard","5.11","2026-12-06","Stronger passwords for name, number and phone sign-in","New passwords now need at least 8 characters and can’t be a common one (like 12345678 or password1) – when joining, changing a password, or using a reset code or link. Signing in with your name, account number or phone works only with such a password, and is protected more strongly than before. Someone with an older short password still signs in with their email or name as always, and the app asks them to choose a stronger one to use their number or phone. When a member is removed or deletes their profile, their number and phone sign-in are removed too.",false],
   ["sharekeep","5.10","2026-12-04","A recipe you share always reaches their account","When you share a recipe with someone (also one still waiting in an inbox, like Private), they now get their own pass to it, the same as when they open a share link – so it shows under “Shared with you” on their account every time. Before, an employee could miss it. Recipes you shared earlier get their passes the next time you open the app. Taking someone off the share takes the pass away.",false],
   ["appcheck","5.09","2026-12-03","Protect the AI tools (App Check)","The AI tools (scanning recipes, menu ideas) now prove to Firebase that they’re used from Gitty’s Kitchen, using an invisible Google check (Fraud Defense, free up to 10,000 a month) – nothing changes for anyone using the app. It starts once the Fraud Defense key is in the app. Once you approve it for Everyone and it’s live, Claude tells you when to turn on “Enforce” in Firebase → App Check, so nobody can use your AI from anywhere else.",false],
@@ -4254,10 +4254,9 @@ async function loadShareAccess(force){ if(!feat("shareone") || !db || !me || off
 const newShareCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
 // sharestop: an admin sees the links made for a recipe and who joined through each, and can stop a link (it stops working,
 // and everyone who came in through it loses access), take one person off, or stop sharing it with everyone.
-async function stopShareLink(code){
-  const got=await db.collection("shareAccess").where("code","==",code).get(), b=db.batch();
-  got.docs.forEach(d=>b.delete(db.collection("shareAccess").doc(d.id))); b.delete(db.collection("shares").doc(code)); await b.commit();
-}
+// Stopping a link only makes it stop working for new people; whoever already came in through it keeps the recipe
+// (each one can still be taken off by hand, if you choose).
+async function stopShareLink(code){ await db.collection("shares").doc(code).delete(); }
 async function shareLinksBox(box, x, kind){
   if(!box) return;
   let links=[], passes=[];
@@ -4269,13 +4268,13 @@ async function shareLinksBox(box, x, kind){
   box.innerHTML=`<b>Links for this recipe</b><ul class="sh-linklist">${links.map(l=>{ const who=passes.filter(p=>p.code===l.code);
       return `<li><span>Made ${fmtDate(l.at)}${l.by?` by ${esc(l.by)}`:""} · ${who.length?`${who.length} joined: ${esc(andList(who.map(p=>nm(p.uid))))}`:"nobody has used it yet"}</span>
         <button type="button" class="btn sm danger-btn" data-shstop="${esc(l.code)}">Stop this link</button></li>`; }).join("")}
-    ${passes.filter(p=>!links.some(l=>l.code===p.code)).map(p=>`<li><span>${esc(nm(p.uid))} (joined through a link that's stopped)</span><button type="button" class="btn sm" data-shoff="${esc(p.key)}">Take off</button></li>`).join("")}
-    ${passes.filter(p=>links.some(l=>l.code===p.code)).map(p=>`<li><span>${esc(nm(p.uid))} – came in through a link</span><button type="button" class="btn sm" data-shoff="${esc(p.key)}">Take off</button></li>`).join("")}</ul>
+    ${passes.filter(p=>!links.some(l=>l.code===p.code)).map(p=>`<li><span>${esc(nm(p.uid))} – has it from a link that's stopped</span><button type="button" class="btn sm" data-shoff="${esc(p.key)}">Remove access to this recipe</button></li>`).join("")}
+    ${passes.filter(p=>links.some(l=>l.code===p.code)).map(p=>`<li><span>${esc(nm(p.uid))} – came in through a link</span><button type="button" class="btn sm" data-shoff="${esc(p.key)}">Remove access to this recipe</button></li>`).join("")}</ul>
     <button type="button" class="btn sm danger-btn" data-shall>Stop sharing with everyone</button>
-    <p class="hint">Stopping a link means it no longer works, and everyone who came in through it can't open this recipe anymore.</p>`;
+    <p class="hint">Stopping a link means new people can't use it anymore. Everyone who already has the recipe keeps it. “Remove access to this recipe” takes just this recipe away from one person – their account stays as it is.</p>`;
   const again=()=>shareLinksBox(box, x, kind);
-  box.querySelectorAll("[data-shstop]").forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await stopShareLink(b.dataset.shstop); toast("Link stopped"); again(); }catch(e){ b.disabled=false; toast("Couldn't stop it. Check your connection."); } });
-  box.querySelectorAll("[data-shoff]").forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await db.collection("shareAccess").doc(b.dataset.shoff).delete(); toast("Taken off"); again(); }catch(e){ b.disabled=false; toast("Couldn't save. Check your connection."); } });
+  box.querySelectorAll("[data-shstop]").forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await stopShareLink(b.dataset.shstop); toast("Link stopped – new people can't use it. Whoever has it keeps it."); again(); }catch(e){ b.disabled=false; toast("Couldn't stop it. Check your connection."); } });
+  box.querySelectorAll("[data-shoff]").forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await db.collection("shareAccess").doc(b.dataset.shoff).delete(); toast("They can't open this recipe anymore. Their account stays as it is."); again(); }catch(e){ b.disabled=false; toast("Couldn't save. Check your connection."); } });
   box.querySelector("[data-shall]").onclick=async e=>{ const btn=e.target; if(btn.dataset.sure!=="1"){ btn.dataset.sure="1"; btn.textContent="Yes, stop sharing with everyone"; return; }
     btn.disabled=true;
     try{ for(const l of links) await stopShareLink(l.code);

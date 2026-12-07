@@ -1617,8 +1617,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         await db.collection('shareAccess').doc('rs1_u2').set({rid: 'rs1', uid: 'u2', code: 'direct', at: 1});
         await stopShareLink('STOPME01');
         const r = {share: (await db.collection('shares').doc('STOPME01').get()).exists, viaLink: (await db.collection('shareAccess').doc('rs1_u1').get()).exists, direct: (await db.collection('shareAccess').doc('rs1_u2').get()).exists};
-        await db.collection('shareAccess').doc('rs1_u2').delete(); FEAT.sharestop = k; return r; });
-      ok('stopping a share link ends it and takes away the access of everyone who came through it', !r.share && !r.viaLink && r.direct, r); }
+        await db.collection('shareAccess').doc('rs1_u2').delete(); await db.collection('shareAccess').doc('rs1_u1').delete(); FEAT.sharestop = k; return r; });
+      ok('stopping a share link ends it for new people, and everyone who already has it keeps it', !r.share && r.viaLink && r.direct, r); }
     // phonesafe: an admin can't put a number that's on another profile
     { const r = await A.evaluate(async () => { const k = FEAT.phonesafe, k2 = FEAT.phonesignin; FEAT.phonesafe = true; FEAT.phonesignin = true;
         const ms = members.filter(x => x.uid !== me && x.status === 'approved'); if (ms.length < 2) { FEAT.phonesafe = k; FEAT.phonesignin = k2; return {skip: true}; }
