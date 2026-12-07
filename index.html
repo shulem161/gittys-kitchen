@@ -1479,10 +1479,10 @@ let PUB = {allow:{}, cats:{}};
 // the extras are off unless granted. Public members all share the Customer portal settings. Admins can do everything.
 const EXTRA_PERMS = [["editdirect","Edit recipes directly, without sending a request (not delete, move or make public)"],
   ["del","Delete recipes (and the Duplicate recipes page)"],["moverec","Move recipes to another category, and OK move requests"],["pub","Make recipes public or team only, and OK go-public requests"],
-  ["kosher","The Not kosher inbox"],["members","Approve or deny people who ask to join"],["activity","See Activity: who added, changed or moved what"],["portal","Customer portal settings: what customers can see and do"],["proofread","Proofread recipes (the Need to proofread inbox)"],["review","Approve recipes and photos (the For approval inbox)"],["release","Release approved recipes, to the public or for the team only (the Ready to release inbox)"],["answer","Recipe requests: see them, answer them, and get a notice for new ones"],["inbox","Read and answer suggestions & comments"],["viewas","Log in as a customer, to see exactly what they see"],["ratings","Likes and dislikes: see them, and get a notice for each one"],["yoely","The Yoely inbox: put recipes in it and clear them (cleared, they go straight to For approval)"],["scanto","Choose the first inbox for a new recipe they scan or add: Need to proofread, Yoely or Not kosher"],["labels","Change recipes' labels: meal (and healthy snack or treat), dish type, dairy/meat/pareve and good for Pesach"]];
+  ["cards","See the photo of the original handwritten card of a scanned recipe"],["kosher","The Not kosher inbox"],["members","Approve or deny people who ask to join"],["activity","See Activity: who added, changed or moved what"],["portal","Customer portal settings: what customers can see and do"],["proofread","Proofread recipes (the Need to proofread inbox)"],["review","Approve recipes and photos (the For approval inbox)"],["release","Release approved recipes, to the public or for the team only (the Ready to release inbox)"],["answer","Recipe requests: see them, answer them, and get a notice for new ones"],["inbox","Read and answer suggestions & comments"],["viewas","Log in as a customer, to see exactly what they see"],["ratings","Likes and dislikes: see them, and get a notice for each one"],["yoely","The Yoely inbox: put recipes in it and clear them (cleared, they go straight to For approval)"],["scanto","Choose the first inbox for a new recipe they scan or add: Need to proofread, Yoely or Not kosher"],["labels","Change recipes' labels: meal (and healthy snack or treat), dish type, dairy/meat/pareve and good for Pesach"]];
 const isExtra = k => EXTRA_PERMS.some(x=>x[0]===k);
 const EMP_EXTRA = ["del","moverec","pub","kosher","members","activity","portal"];
-const extraPerms = () => EXTRA_PERMS.filter(([k])=>(k!=="editdirect" || feat("empedit")) && (k!=="scanto" || feat("scanto")) && (k!=="labels" || feat("labels")) && (!EMP_EXTRA.includes(k) || feat("empextra")));
+const extraPerms = () => EXTRA_PERMS.filter(([k])=>(k!=="cards" || feat("cardphoto")) && (k!=="editdirect" || feat("empedit")) && (k!=="scanto" || feat("scanto")) && (k!=="labels" || feat("labels")) && (!EMP_EXTRA.includes(k) || feat("empextra")));
 // Employee settings (meta/employees) apply to every employee; a person's own Permissions override them.
 let EMP = {allow:{}};
 // huoff: like every other inbox, Grandma's Hungarian Recipes is off for everyone until it's given to them
@@ -1508,7 +1508,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.13";
+const WEB_VERSION = "5.20";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1517,19 +1517,65 @@ const plainNote = hash => { const w=yoName((NOTE_WHERE.find(([re])=>re.test(hash
   return ["Gitty's Kitchen", w ? `Something new in ${w}. Tap to open.` : /^#[a-z0-9-]+$/i.test(hash||"") && hash.length>1 ? "Something new about a recipe. Tap to open." : "Something new is waiting. Tap to open."]; };
 function notifyAdmin(title, message, hash, tags){
   if(feat("plainadmin") && hash!=="") [title, message] = plainNote(hash);
+  if(feat("quiet") && adminUid) return quietOf(adminUid).then(qq=>{ const q = new URLSearchParams({title, click: "https://shulem161.github.io/gittys-kitchen/"+(hash||""), tags: tags||"bell", priority: quietNow(qq) ? "1" : "4"});
+    return fetch("https://ntfy.sh/"+NTFY_TOPIC+"?"+q.toString(), {method:"POST", body: message}); }).catch(()=>{});
   const q = new URLSearchParams({title, click: "https://shulem161.github.io/gittys-kitchen/"+(hash||""), tags: tags||"bell", priority: "4"});
   return fetch("https://ntfy.sh/"+NTFY_TOPIC+"?"+q.toString(), {method:"POST", body: message}).catch(()=>{});
 }
 // Admins and employees can each turn on phone notices (Account settings): a private ntfy topic in notify/{uid}
-function notifyTopic(topic, title, message, hash, tags){
-  const q = new URLSearchParams({title, click: "https://shulem161.github.io/gittys-kitchen/"+(hash||""), tags: tags||"bell", priority: "4"});
+// quiet: each person's quiet times (quiet/{uid}: shabbos – candle lighting to after havdalah, on Shabbos and Yom Tov;
+// night – their own hours). In a quiet time a phone notice still arrives, but silently (ntfy priority 1, no sound).
+const QUIET_DEFAULT = {shabbos:true, night:false, from:"23:00", to:"07:00"};
+const QUIET_CACHE = {};
+async function quietOf(uid){
+  if(!uid || !db) return QUIET_DEFAULT;
+  const c=QUIET_CACHE[uid]; if(c && Date.now()-c.at<5*60000) return c.q;
+  let q=QUIET_DEFAULT; try{ const s=await db.collection("quiet").doc(uid).get(); if(s.exists) q=Object.assign({}, QUIET_DEFAULT, s.data()); }catch(e){}
+  QUIET_CACHE[uid]={q, at:Date.now()}; return q;
+}
+function nyNow(){
+  const f=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York", year:"numeric", month:"numeric", day:"numeric", hour:"numeric", minute:"numeric", hourCycle:"h23"});
+  const P={}; f.formatToParts(new Date()).forEach(x=>P[x.type]=x.value); return {y:+P.year, m:+P.month, d:+P.day, mins:(+P.hour%24)*60+(+P.minute)};
+}
+// sunset in New York for a date, as a UTC time in ms (NOAA's sunrise/sunset formula)
+function nySunset(y, m, d){
+  const rad=Math.PI/180, lat=40.7128, lon=-74.006;
+  const N=Math.floor(275*m/9)-Math.floor((m+9)/12)*(1+Math.floor((y-4*Math.floor(y/4)+2)/3))+d-30, lngHour=lon/15, t=N+((18-lngHour)/24), M=0.9856*t-3.289;
+  let L=(M+1.916*Math.sin(M*rad)+0.020*Math.sin(2*M*rad)+282.634+360)%360;
+  let RA=(Math.atan(0.91764*Math.tan(L*rad))/rad+360)%360; RA=(RA+(Math.floor(L/90)*90-Math.floor(RA/90)*90))/15;
+  const sinDec=0.39782*Math.sin(L*rad), cosDec=Math.cos(Math.asin(sinDec)), cosH=(Math.cos(90.833*rad)-sinDec*Math.sin(lat*rad))/(cosDec*Math.cos(lat*rad));
+  const H=Math.acos(cosH)/rad/15, T=H+RA-0.06571*t-6.622; let UT=((T-lngHour)%24+24)%24; if(UT<12) UT+=24;   // New York's sunset is always after noon UTC
+  return Date.UTC(y, m-1, d)+UT*3600000;
+}
+function isHolyDay(y, m, d){ const dt=new Date(y, m-1, d); return dt.getDay()===6 || jewishDays(dt).some(x=>x.kind==="yt"); }
+function quietNow(q){
+  if(!feat("quiet") || !q) return false;
+  const n=nyNow(), now=Date.now();
+  if(q.night && q.from && q.to){ const [fh,fm]=q.from.split(":").map(Number), [th,tm]=q.to.split(":").map(Number), a=fh*60+fm, b=th*60+tm;
+    if(a<b ? (n.mins>=a && n.mins<b) : (n.mins>=a || n.mins<b)) return true; }
+  if(q.shabbos!==false){
+    const today=new Date(n.y, n.m-1, n.d), tmr=new Date(n.y, n.m-1, n.d+1), set=nySunset(n.y, n.m, n.d);
+    if(isHolyDay(n.y, n.m, n.d) && now < set+50*60000) return true;   // until after havdalah
+    if(isHolyDay(tmr.getFullYear(), tmr.getMonth()+1, tmr.getDate()) && now >= set-18*60000) return true;   // from candle lighting
+    void today;
+  }
+  return false;
+}
+function notifyTopic(topic, title, message, hash, tags, silent){
+  const q = new URLSearchParams({title, click: "https://shulem161.github.io/gittys-kitchen/"+(hash||""), tags: tags||"bell", priority: silent ? "1" : "4"});
   return fetch("https://ntfy.sh/"+topic+"?"+q.toString(), {method:"POST", body: message}).catch(()=>{});
 }
 const noticeText = t => feat("quietnotice") ? "Tap to read it in Gitty's Kitchen." : String(t||"").slice(0,180);   // notice channels aren't private
+function doorbellOnly(){ return feat("alertsafe") && !isTeam(); }   // alertsafe: customers only ring the doorbell channel
 async function notifyPeople(uids, title, message, hash, tags){
   if(!db || offline) return;
   const list=[...new Set(uids)].filter(u=>u && u!==me && u!==adminUid);   // the owner already hears through the main topic
-  await Promise.all(list.map(async u=>{ try{ const s=await db.collection("notify").doc(u).get(); if(s.exists && s.data().topic) await notifyTopic(s.data().topic, title, message, hash, tags); }catch(e){} }));
+  // alertsafe: a customer can't read the team's channels; they ring each person's doorbell channel, with no details
+  if(doorbellOnly()){
+    await Promise.all(list.map(async u=>{ try{ const s=await db.collection("bells").doc(u).get(); if(s.exists && s.data().topic) await notifyTopic(s.data().topic, "Gitty's Kitchen", "Something new is waiting for you – open the app to see it.", hash, "bell", quietNow(await quietOf(u))); }catch(e){} }));
+    return;
+  }
+  await Promise.all(list.map(async u=>{ try{ const s=await db.collection("notify").doc(u).get(); if(s.exists && s.data().topic) await notifyTopic(s.data().topic, title, message, hash, tags, feat("quiet") ? quietNow(await quietOf(u)) : false); }catch(e){} }));
 }
 // The owner, plus whoever is on a watch list (meta/reqwatch, meta/ratewatch)
 async function notifyWatchers(list, title, message, hash, tags){
@@ -1563,6 +1609,13 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["quiet","5.20","2026-12-06","Quiet times","Everyone can set quiet times in Account settings: Shabbos and Yom Tov (from candle lighting until after havdalah, New York times – on unless they turn it off) and, if they like, every night between hours they choose. In a quiet time a phone notice still comes, but without a sound or buzz; everything is in the app as usual.",false],
+  ["cardphoto","5.19","2026-12-06","Keep the original card with a scanned recipe","When a recipe is scanned from a photo, the photo of the original card is kept with it. Admins, and employees you give the new permission “See the photo of the original handwritten card”, get a “📝 Original card” button on the waiting recipe and, once it's released, on the recipe.",false],
+  ["comingup","5.18","2026-12-06","“Coming up” on the home page","About 3 weeks before a holiday, the home page shows “Coming up: Chanukah – in 12 days” with the family's recipes for it – found by name (latkes, donuts, cheesecake…) or, for Pesach, the Pesach category. Admins tap “Choose recipes” to take off what doesn't belong or add any recipe; it's saved for that holiday every year.",false],
+  ["guideoff","5.17","2026-12-06","Kitchen Guide without internet","The Kitchen Guide now opens without internet too: the built-in topics are always there, and your own changes and topics are saved on the phone each time it's opened online.",false],
+  ["bigrequest","5.16","2026-12-06","Long recipe requests with a photo always send","A long recipe request with a photo sometimes didn't send. Now the photo is made smaller automatically and a very long text is shortened to fit, so it always goes through.",false],
+  ["creditpost","5.15","2026-12-06","Credited people: “it's coming”, and Keep me posted","When you credit someone on a recipe that isn't in the cookbook for everyone yet, they're told it's coming. They can read it (read only, no say in it), and tap “🔔 Keep me posted” to get a notice each time it moves along – being proofread, waiting for approval, in the cookbook. A credited customer can also read a published team-only recipe credited to them.",false],
+  ["alertsafe","5.14","2026-12-06","The team's alert channels stay private","Customers can no longer see the names of the team's phone-alert channels. When a customer's action should alert someone on the team (like a recipe request), it rings a separate “doorbell” channel with no details – the team opens the app to see it. Everyone on the team with phone notices on should add that second name once, in Account settings → Phone notices.",false],
   ["phonesafe","5.13","2026-12-06","Phone numbers save safely","Saving a phone number now happens all at once – the number, its sign-in, and removing the old number – or nothing changes, so nobody is left unable to sign in with either number. A number that’s already on another profile is refused, both in Account settings and when you add it in Members.",false],
   ["sharestop","5.12","2026-12-06","Stop a share link","When you share a recipe, the share panel now lists its links – when each was made and who joined through it – with “Stop this link”: it stops working, and everyone who came in through it can’t open the recipe anymore. You can also take one person off, or “Stop sharing with everyone”. Someone who opens a stopped link is told it doesn’t work anymore.",false],
   ["lockhard","5.11","2026-12-06","Stronger passwords for name, number and phone sign-in","New passwords now need at least 8 characters and can’t be a common one (like 12345678 or password1) – when joining, changing a password, or using a reset code or link. Signing in with your name, account number or phone works only with such a password, and is protected more strongly than before. Someone with an older short password still signs in with their email or name as always, and the app asks them to choose a stronger one to use their number or phone. When a member is removed or deletes their profile, their number and phone sign-in are removed too.",false],
@@ -2416,6 +2469,62 @@ function emailNudge(){
 }
 function sharedHomeBlock(){ if(!feat("shareone") || !(SHARED.length || SHARED_SUBS.length)) return linkOnlyBox();
   return linkOnlyBox() + `<div class="section-head"><h2>Shared with you</h2><p>Read only</p></div><div class="grid" style="margin-bottom:18px">${SHARED.map(card).join("")}${SHARED_SUBS.filter(x=>x.status==="pending").map(waitCard).join("")}</div>`; }
+// comingup: a “Coming up” row on the home page, about 3 weeks before a holiday, with the family's recipes for it –
+// found by name (latkes, donuts…) or category (Pesach), plus the ones an admin adds; an admin can take one off too.
+const COMING = [
+  {key:"roshhashana", he:"ראש השנה", name:"Rosh Hashana", words:["honey","apple","tzimmes","tzimmis","carrot","pomegranate","round challah","teiglach","lekach"]},
+  {key:"yomkippur", he:"יום כיפור", name:"Yom Kippur", words:["kreplach","chicken soup","break fast","breakfast"]},
+  {key:"sukkos", he:"סוכות", name:"Sukkos", words:["stuffed cabbage","holishkes","kreplach","stuffed pepper","strudel"]},
+  {key:"chanukah", he:"חנוכה", name:"Chanukah", words:["latke","latkes","donut","doughnut","sufgan","pontchk","ponchik","fritter","zelabia","cheese pancake"]},
+  {key:"tubshvat", he:"ט״ו בשבט", name:"Tu B'Shvat", words:["date","dates","fig","carob","fruit salad","nut","almond"]},
+  {key:"purim", he:"פורים", name:"Purim", words:["hamantash","homentash","hamantaschen","kreplach","mishloach"]},
+  {key:"pesach", he:"פסח", name:"Pesach", cat:"Pesach", words:["matzo","matzah","pesach","passover","charoses","haroset"]},
+  {key:"shavuos", he:"שבועות", name:"Shavuos", words:["cheesecake","cheese cake","blintz","blintzes","cheese","dairy"]},
+];
+let COMING_PICKS = null;
+function comingUpNext(){
+  const t=new Date(); t.setHours(12,0,0,0);
+  for(let i=0;i<=24;i++){ const d=new Date(t.getTime()+i*864e5), names=jewishDays(d).map(x=>x.name);
+    const h=COMING.find(c=>names.some(n=>n===c.he || n.startsWith(c.he+" "))); if(h) return Object.assign({}, h, {days:i, date:d}); }
+  return null;
+}
+function comingUpList(h){
+  const P=(COMING_PICKS&&COMING_PICKS[h.key])||{}, add=P.add||[], drop=new Set(P.drop||[]);
+  const hit=r=>{ const t=(r.t||"").toLowerCase(); return (h.cat && (r.c===h.cat || (r.also||[]).includes(h.cat))) || h.words.some(w=>new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).test(t)); };
+  const auto=RECIPES.filter(r=>!drop.has(r.id) && hit(r)), picked=add.map(id=>RECIPES.find(r=>r.id===id)).filter(Boolean);
+  return [...picked, ...auto.filter(r=>!add.includes(r.id))];
+}
+async function comingUpLoad(){ if(COMING_PICKS || !db || offline) return; try{ const s=await db.collection("meta").doc("comingup").get(); COMING_PICKS=(s.exists&&s.data().picks)||{}; }catch(e){ COMING_PICKS={}; } }
+function comingUpHTML(){
+  if(!feat("comingup")) return "";
+  if(!COMING_PICKS){ comingUpLoad().then(()=>{ if(COMING_PICKS && (location.hash===""||location.hash==="#")) route(); }); }
+  const h=comingUpNext(); if(!h) return "";
+  const L=comingUpList(h); if(!L.length && !isAdmin()) return "";
+  const when = h.days===0 ? "today" : h.days===1 ? "tomorrow" : `in ${h.days} days`;
+  return `<div class="section-head coming"><h2>Coming up: ${esc(h.name)}</h2><p>${when}${isAdmin()&&!viewingAs()?` · <button type="button" class="link" id="cu-edit">Choose recipes</button>`:""}</p></div>
+    ${L.length?`<div class="grid">${L.slice(0,8).map(card).join("")}</div>`:`<p class="hint">No recipes for ${esc(h.name)} yet. Tap “Choose recipes” to add some.</p>`}
+    <div id="cu-panel"></div>`;
+}
+function wireComingUp(){
+  const b=document.getElementById("cu-edit"); if(!b) return;
+  b.onclick=()=>{ const h=comingUpNext(), box=document.getElementById("cu-panel"); if(!h||!box) return;
+    const draw=()=>{ const L=comingUpList(h);
+      box.innerHTML=`<div class="panel-a"><b>Recipes for ${esc(h.name)}</b><p class="hint">Found by name${h.cat?" and the "+esc(h.cat)+" category":""}. Take off what doesn't belong, or add any recipe.</p>
+        <ul class="sh-linklist">${L.map(r=>`<li><span>${esc(r.t)} <span class="hint">${esc(r.c)}</span></span><button type="button" class="btn sm" data-cuoff="${esc(r.id)}">Take off</button></li>`).join("")}</ul>
+        <div class="field"><label for="cu-add">Add a recipe</label><input id="cu-add" type="search" placeholder="Type a recipe name"></div><div id="cu-hits"></div>
+        <button type="button" class="btn" id="cu-done">Done</button></div>`;
+      const save=async P=>{ COMING_PICKS=Object.assign({}, COMING_PICKS||{}, {[h.key]:P}); try{ await db.collection("meta").doc("comingup").set({picks:COMING_PICKS}); }catch(e){ toast("Couldn't save. Check your connection."); } draw(); };
+      const cur=()=>Object.assign({add:[], drop:[]}, (COMING_PICKS||{})[h.key]||{});
+      box.querySelectorAll("[data-cuoff]").forEach(x=>x.onclick=()=>{ const P=cur(), id=x.dataset.cuoff; P.add=P.add.filter(y=>y!==id); if(!P.drop.includes(id)) P.drop.push(id); save(P); });
+      const inp=box.querySelector("#cu-add"), hits=box.querySelector("#cu-hits");
+      inp.oninput=()=>{ const q=inp.value.trim().toLowerCase(); if(q.length<2){ hits.innerHTML=""; return; }
+        const on=new Set(comingUpList(h).map(r=>r.id)), R=RECIPES.filter(r=>!on.has(r.id) && (r.t||"").toLowerCase().includes(q)).slice(0,8);
+        hits.innerHTML=R.map(r=>`<button type="button" class="chip" data-cuadd="${esc(r.id)}">+ ${esc(r.t)}</button>`).join("") || `<p class="hint">No recipe with that name.</p>`;
+        hits.querySelectorAll("[data-cuadd]").forEach(x=>x.onclick=()=>{ const P=cur(), id=x.dataset.cuadd; P.drop=P.drop.filter(y=>y!==id); if(!P.add.includes(id)) P.add.push(id); save(P); }); };
+      box.querySelector("#cu-done").onclick=()=>{ box.innerHTML=""; route(); };
+    };
+    draw(); };
+}
 function home(){
   const f = favs().map(id=>RECIPES.find(r=>r.id===id)).filter(Boolean);
   const nw = recentList(7*864e5), hr = new Date().getHours();
@@ -2427,6 +2536,7 @@ function home(){
     ${tabs("")}
     ${homeTodoBox()}
     ${emailNudge()}
+    ${comingUpHTML()}
     ${sharedHomeBlock()}
   </section>
   ${adminBanner()}
@@ -2446,7 +2556,7 @@ function home(){
     <div class="cats tools">
       ${feat("labels")?`<a class="cat" href="#find"><div class="ic">${TOOL_IC.menu||TOOL_IC.calc}</div><div class="tool-txt"><h3>Find by meal</h3><span>Breakfast, lunch, supper and more</span></div></a>`:""}
       <a class="cat" href="#convert"><div class="ic">${TOOL_IC.calc}</div><div class="tool-txt"><h3>Calculator</h3><span>Double, halve, convert</span></div></a>
-      ${feat("guide")&&!offline?`<a class="cat" href="#guide"><div class="ic" style="font-size:22px">📖</div><div class="tool-txt"><h3>Kitchen Guide</h3><span>Methods, sauces, baking how-tos</span></div></a>`:""}
+      ${feat("guide")&&(!offline||feat("guideoff"))?`<a class="cat" href="#guide"><div class="ic" style="font-size:22px">📖</div><div class="tool-txt"><h3>Kitchen Guide</h3><span>Methods, sauces, baking how-tos</span></div></a>`:""}
       ${offline||!can("ai")?"":`<a class="cat" href="#menu"><div class="ic">${TOOL_IC.menu}</div><div class="tool-txt"><h3>Menu ideas</h3><span>A full menu from the cookbook</span></div></a>`}
     </div>
   </section>
@@ -2468,6 +2578,7 @@ function home(){
   wireToday();
   const ena=document.getElementById("en-add"); if(ena) ena.onclick=()=>sessionStorage.setItem("gk-goemail","1");
   const enn=document.getElementById("en-no"); if(enn) enn.onclick=()=>{ store("gk-emailnudge-"+me, 1); document.getElementById("enudge").remove(); toast("You can add it any time in Account settings"); };
+  if(feat("comingup")) wireComingUp();
 }
 
 function tabs(active){
@@ -2787,13 +2898,14 @@ function recipe(r){
   const prev = idx<0 ? null : list[idx-1], next = idx<0 ? null : list[idx+1];
   const view = viewNow[r.id] || "ing";
   document.body.classList.add("on-recipe");
+  if(mayCards()) cardIdForRecipe(r.id).then(cid=>{ const sl=document.getElementById("card-slot"); if(sl && sl.dataset.rid===r.id && cid) sl.innerHTML=cardBtnHTML(cid); });
   app.innerHTML = `
   <div class="wrap">
     <a class="back" href="#${slug(r.c)}${r.sec&&r.c==="Pesach"?"--"+secSlug(r.sec):""}">← ${esc(r.c)}${r.sec&&r.c==="Pesach"?" · "+esc(r.sec):""}</a>
     <section class="rhead"><div class="tilestripe"></div>
       <button type="button" class="rmore-btn" id="rmore" aria-haspopup="true" aria-expanded="false" aria-controls="rmenu" title="More options" aria-label="More options for this recipe"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg></button>
       ${noChip(r)}${/^pesach$/i.test(r.c)?"":`<span class="chip">${esc(r.c)}</span>`}${alsoOf(r).map(c=>`<a class="chip chip-also" href="#${slug(c)}">${esc(c)}</a>`).join("")}${r.sec?`<span class="chip">${esc(r.sec)}</span>`:""}${kindChip(r)}
-      <h1>${titleHTML(r)}</h1>
+      <h1>${titleHTML(r)}</h1>${mayCards()?`<span id="card-slot" data-rid="${esc(r.id)}"></span>`:""}
       ${feat("shareone")&&sharedTo(r, who())&&!isAdmin()&&!pubVisible(r)?`<div class="aud priv">🔗 Shared with you · read only</div>`:""}
       ${feat("shareone")&&myShareAsk(r.id)?(()=>{ const g=myShareAsk(r.id); return g.status==="open" ? `<div class="hint">🔗 Waiting for an admin to approve sharing it.</div>` : `<div class="hint">🔗 Approved. Send this link:</div>${linkBox(g.code)}`; })():""}
       ${mayShareOne()&&(r.sharedWith||[]).length?`<div class="hint">🔗 Shared with ${esc(andList(r.sharedWith.map(u=>(members.find(m=>m.uid===u)||{}).name||"a member")))}</div>`:""}
@@ -4119,7 +4231,10 @@ async function backfillSharePasses(){
   }catch(e){}
 }
 function watchShared(){ if(unsubShared || !feat("shareone") || !db || !me || offline) return; const u = who(), parts = [];
-  if(isPublic()) parts.push(db.collection("recipes").where("sharedWith","array-contains",u).onSnapshot(s=>{ const got = s.docs.filter(d=>!d.data().deleted).map(d=>Object.assign(fromDoc(d.id,d.data()), {sharedWith:d.data().sharedWith||[]})); SHARED = feat("sharekeep") ? [...got, ...SHARED.filter(x=>x._link && !got.some(y=>y.id===x.id))] : got; if(/^#(mine)?$/.test(location.hash||"#")) route(); }, ()=>{}));
+  if(isPublic() && feat("creditpost")) parts.push(db.collection("recipes").where("creditUids","array-contains",u).onSnapshot(s=>{
+    const got=s.docs.filter(d=>!d.data().deleted && d.data().pub===false).map(d=>Object.assign(fromDoc(d.id,d.data()), {_cred:true}));
+    SHARED=[...SHARED.filter(x=>!x._cred), ...got.filter(g=>!SHARED.some(x=>x.id===g.id && !x._cred))]; if(state==="approved") route(); }, ()=>{}));
+  if(isPublic()) parts.push(db.collection("recipes").where("sharedWith","array-contains",u).onSnapshot(s=>{ const got = s.docs.filter(d=>!d.data().deleted).map(d=>Object.assign(fromDoc(d.id,d.data()), {sharedWith:d.data().sharedWith||[]})); SHARED = feat("sharekeep") ? [...got, ...SHARED.filter(x=>(x._link||x._cred) && !got.some(y=>y.id===x.id))] : got; if(/^#(mine)?$/.test(location.hash||"#")) route(); }, ()=>{}));
   if(feat("viewexact") ? !isAdmin() : !maySubsAll()) parts.push(db.collection("submissions").where("sharedWith","array-contains",u).onSnapshot(s=>{ const got = s.docs.map(d=>Object.assign({id:d.id}, d.data())); SHARED_SUBS = feat("sharekeep") ? [...got, ...SHARED_SUBS.filter(x=>x._link && !got.some(y=>y.id===x.id))] : got; if(/^#(mine)?$/.test(location.hash||"#")) route(); }, ()=>{}));
   unsubShared = ()=>parts.forEach(f=>f()); }
 async function claimShareCode(){
@@ -5212,7 +5327,7 @@ function openMenu(confirming){
     ${group("recipes","Recipes", recipes, 0)}
     ${group("tools","Kitchen tools", [
       isTeam() ? item("#compare~~","Compare recipes") : "",
-      item("#grocery","Grocery list"), item("#timers","Timers", timersRunning()?timersRunning()+" running":""), item("#plan","Calendar &amp; menus"), item("#convert","Calculator"), feat("guide")&&!offline ? item("#guide","📖 Kitchen Guide") : "",
+      item("#grocery","Grocery list"), item("#timers","Timers", timersRunning()?timersRunning()+" running":""), item("#plan","Calendar &amp; menus"), item("#convert","Calculator"), feat("guide")&&(!offline||feat("guideoff")) ? item("#guide","📖 Kitchen Guide") : "",
       offline||!can("ai") ? "" : item("#menu","Menu ideas"),
       offline||!can("feedback")||may("inbox") ? "" : item("#feedback","Suggestions &amp; comments"),
     ].filter(Boolean), 0)}
@@ -5665,7 +5780,8 @@ function editor(r, cat, sub, draft){
         try{
           const gv = giverOf(), to = editOf ? "proof" : sendToOf("ed-sendto"), cu = gv ? await creditUidOf(gv) : "";
           const gl = pickedGivers("ed-givers");
-          await db.collection("submissions").doc("s-"+newId()).set({...(cu?{creditUid:cu}:{}), ...(gv?{giver:creditByText(gv)}:{}), ...(gl&&gl.length?{givers:gl, creditUids:gl.map(g=>g.uid).filter(Boolean)}:{}), c:d.c,t:d.t,by:d.by,n:d.n,pre:d.pre,kind:d.kind,time:d.time,serves:d.serves||"",sec:d.sec,s:d.s, ...(d.also&&d.also.length?{also:d.also}:{}), ...(d.meals&&d.meals.length?{meals:d.meals}:{}), ...(d.dish&&d.dish.length?{dish:d.dish}:{}), uid:actUid(), byName:actName(), status:"pending", stage:to==="hu"?"yoely":to, ...(to==="hu"?{hu:true}:{}), ...(to!=="proof"?{sentTo:to}:{}), ...((to==="yoely"||to==="hu")&&feat("private")?{priv:true}:{}), created:Date.now(), revs:[{by:actName(), uid:actUid(), at:Date.now(), s:d.s, t:d.t}], editOf, ...(rqDraft&&rqDraft.id?{rq:rqDraft.id}:{}), ...(draft&&draft.dropOf?{dropOf:draft.dropOf}:{})});
+          const cardId = draft && !editOf ? await saveScanCard() : "";
+          await db.collection("submissions").doc("s-"+newId()).set({...(cardId?{cardId}:{}), ...(cu?{creditUid:cu}:{}), ...(gv?{giver:creditByText(gv)}:{}), ...(gl&&gl.length?{givers:gl, creditUids:gl.map(g=>g.uid).filter(Boolean)}:{}), c:d.c,t:d.t,by:d.by,n:d.n,pre:d.pre,kind:d.kind,time:d.time,serves:d.serves||"",sec:d.sec,s:d.s, ...(d.also&&d.also.length?{also:d.also}:{}), ...(d.meals&&d.meals.length?{meals:d.meals}:{}), ...(d.dish&&d.dish.length?{dish:d.dish}:{}), uid:actUid(), byName:actName(), status:"pending", stage:to==="hu"?"yoely":to, ...(to==="hu"?{hu:true}:{}), ...(to!=="proof"?{sentTo:to}:{}), ...((to==="yoely"||to==="hu")&&feat("private")?{priv:true}:{}), created:Date.now(), revs:[{by:actName(), uid:actUid(), at:Date.now(), s:d.s, t:d.t}], editOf, ...(rqDraft&&rqDraft.id?{rq:rqDraft.id}:{}), ...(draft&&draft.dropOf?{dropOf:draft.dropOf}:{})});
           if(draft && draft.fromSub) db.collection("submissions").doc(draft.fromSub).delete().catch(()=>{});
           { const eb = isTeam() && target ? editedBack(target, Date.now()) : null; if(eb) await db.collection("recipes").doc(target.id).update(eb).catch(()=>{}); }
           if(to!=="proof"){ sentNotice(to, 1, myName()); toast(`Sent to ${INBOX_NAME[to]}.`); location.hash = to; }
@@ -5768,7 +5884,7 @@ function wireSubPanel(after){
       : k==="nkProof" ? {stage:"proof", log:log("proof")} : k==="nkYo" ? {stage:"yoely", log:log("yoely"), ...(feat("private")?{priv:true}:{}), ...(x.hu?{hu:false}:{})}
       : {status:"rejected", decided:now, declinedBy:myName(), declinedUid:me};
     b.disabled=true;
-    try{ await db.collection("submissions").doc(x.id).update(data); Object.assign(x, data);
+    try{ await db.collection("submissions").doc(x.id).update(data); tellFollowers(x, data); Object.assign(x, data);
       if(k==="decline") touchHold(x.code);
       if(k==="yoOk") notifyWatchers("watch-approve", `Ready for approval`, `“${x.t}” was cleared in ${YO()}.`, "#approve", "white_check_mark");
       if(k==="nkProof") notifyWatchers("watch-proof", `A new recipe needs to be proofread`, `“${x.t}” came out of Not kosher.`, "#proof", "pencil2");
@@ -6064,6 +6180,8 @@ async function approveSub(sub, pub){
   await db.collection("submissions").doc(sub.id).update({status:"approved", recipeId:rec.id, decided:Date.now(), releasedAs: rec.pub===false?"private":"public", releasedBy:myName(),
     log:[...(sub.log||[]), {from:"release", to:"done", by:myName(), uid:me, at:Date.now(), pub:rec.pub!==false}].slice(-30)});
   if(sub.rq) db.collection("requests").doc(sub.rq).update({status:"done", recipeId:rec.id, decided:Date.now()}).catch(()=>{});
+  tellFollowers(sub, {status:"approved", recipeId:rec.id});
+  if(sub.cardId && feat("cardphoto")) db.collection("cards").doc(sub.cardId).update({rid:rec.id}).catch(()=>{});
   if(sub.uid && sub.uid!==me) notifyPeople([sub.uid], `Your recipe is in the cookbook`, `“${rec.t}” was released${rec.pub===false?" for the team":""}.`, "#"+rec.id, "tada");
   toast(tgt ? `Changes to “${tgt.t}” are released` : `“${sub.t}” is released ${rec.pub===false?"for the team only":"to the public"}`);
 }
@@ -6314,7 +6432,7 @@ function recipeInbox(stage){
         <h3>${esc(s.t)}</h3>${s.by&&s.by!==s.byName?`<div class="credit">Recipe from ${esc(s.by)}</div>`:""}
         ${s.n?`<div class="note"><b>Note:</b> ${esc(s.n)}</div>`:""}
         ${s.editOf&&findAny(s.editOf) ? compareHTML(findAny(s.editOf), s, null, feat("blame")?blameHTML(s):"") : feat("blame")&&(s.revs||[]).length>1 ? blameWrap(blameHTML(s)) : `<div class="pv">${previewHTML(s)}</div>`}
-        <div class="macts sub-acts">${acts(s)}${inboxShareBtn(s, true).replace("btn sm","btn")}</div></article>`).join("")
+        <div class="macts sub-acts">${acts(s)}${inboxShareBtn(s, true).replace("btn sm","btn")}${cardBtnHTML(s.cardId).replace("btn sm","btn")}</div></article>`).join("")
       : rvIn(stage).length ? "" : `<div class="panel-a"><p class="hint mempty">${stage==="proof"?"Nothing to proofread. Every new recipe and suggested change comes here first.":stage==="approve"?"Nothing waiting for approval. Recipes come here after they're proofread.":"Nothing to release. Recipes come here after they're approved."}</p></div>`}
     ${done.length?`<div class="panel-a"><h3>Recently released</h3><ul class="mlist">${done.map(s=>`<li class="mrow"><div class="mwho"><b>${esc(s.t)}</b><span>${(()=>{ const rr=feat("relstate")&&s.recipeId?findAny(s.recipeId):null; const pubNow = rr ? pubVisible(rr) : s.releasedAs!=="private"; return pubNow?"🌐 Public":"🔒 Team only"; })()} · ${fmtDate(s.decided)}${s.releasedBy?" · "+esc(s.releasedBy):""}</span></div>
       <div class="macts">${s.recipeId&&RECIPES.some(r=>r.id===s.recipeId)?`<a class="btn" href="#${esc(s.recipeId)}">Open</a>`:""}</div></li>`).join("")}</ul></div>`:""}
@@ -6326,7 +6444,7 @@ function recipeInbox(stage){
   const rq=document.getElementById("rv-q"), more=document.getElementById("rv-more");
   if(more) more.onclick=()=>{ app.querySelectorAll("#rv-list li").forEach(li=>li.hidden=false); more.remove(); };
   if(rq) rq.oninput=()=>{ const q=rq.value.trim().toLowerCase(); let n=0; app.querySelectorAll("#rv-list li").forEach(li=>{ const hit=!q||li.dataset.rvi.includes(q); li.hidden=!hit || (!q && n>=40); if(hit) n++; }); if(more) more.hidden=!!q; };
-  const upd = async (s, data, msg) => { try{ await db.collection("submissions").doc(s.id).update(data); Object.assign(s, data); toast(msg); renderAcct(); const y=window.scrollY; recipeInbox(stage); window.scrollTo(0,y); return true; }catch(e){ toast("Couldn't save. Check your connection."); return false; } };
+  const upd = async (s, data, msg) => { try{ await db.collection("submissions").doc(s.id).update(data); tellFollowers(s, data); Object.assign(s, data); toast(msg); renderAcct(); const y=window.scrollY; recipeInbox(stage); window.scrollTo(0,y); return true; }catch(e){ toast("Couldn't save. Check your connection."); return false; } };
   app.querySelectorAll(".sub-card").forEach(card=>{
     const s=subs.find(x=>x.id===card.dataset.id); if(!s) return;
     const acts=card.querySelector(".sub-acts"), on=(k,f)=>{ const b=acts.querySelector(`[data-ib="${k}"]`); if(b) b.onclick=f; };
@@ -6423,9 +6541,65 @@ function wireGiverPicker(id){
   drawChips();
 }
 const pickedGivers = id => { const b=document.getElementById(id); if(!b) return undefined; try{ return JSON.parse(b.dataset.g||"[]"); }catch(e){ return []; } };
+// cardphoto: the original card photo(s) of a scan – cards/{id} {imgs, by, at, rid?}; seen by admins and whoever has “See original cards”
+let SCAN_CARD = [], SCAN_CARD_ID = "";
+const mayCards = () => feat("cardphoto") && (isAdmin() || may("cards"));
+async function saveScanCard(){
+  if(!feat("cardphoto") || !SCAN_CARD.length || !db) return "";
+  if(SCAN_CARD_ID) return SCAN_CARD_ID;
+  try{ const imgs=[]; for(const u of SCAN_CARD){ const f=await fitImage(u, 300000); if(f) imgs.push(f); }
+    if(!imgs.length) return ""; const id="card-"+newId();
+    await db.collection("cards").doc(id).set({imgs, by:me, byName:myName(), at:Date.now()}); SCAN_CARD_ID=id; return id; }catch(e){ return ""; }
+}
+async function showCard(cardId){
+  if(!cardId || !mayCards()) return;
+  let d=null; try{ const s=await db.collection("cards").doc(cardId).get(); d=s.exists?s.data():null; }catch(e){}
+  if(!d){ toast("Couldn't open the original card."); return; }
+  const box=document.createElement("div"); box.className="lockask"; box.setAttribute("role","dialog"); box.setAttribute("aria-modal","true"); box.setAttribute("aria-label","Original card");
+  box.innerHTML=`<div class="lockask-card card-view"><h3>📝 The original card</h3><p class="hint">Scanned by ${esc(d.byName||"the team")} on ${fmtDate(d.at)}. Only admins and people allowed to see original cards see this.</p>
+    ${(d.imgs||[]).map((u,i)=>`<img src="${u}" alt="Original card, page ${i+1}" style="width:100%;border-radius:10px;margin:6px 0">`).join("")}
+    <div class="lockask-acts"><button type="button" class="btn solid">Close</button></div></div>`;
+  document.body.appendChild(box); const close=()=>box.remove(); box.querySelector("button").onclick=close; box.onclick=e=>{ if(e.target===box) close(); };
+}
+async function cardIdForRecipe(rid){
+  if(!mayCards() || !db || offline || !rid) return "";
+  try{ const q=await db.collection("cards").where("rid","==",rid).limit(1).get(); return q.docs.length ? q.docs[0].id : ""; }catch(e){ return ""; }
+}
+// bigrequest: make a picture smaller (size, then quality) until its data is under max letters
+function fitImage(dataUrl, max){
+  return new Promise(res=>{ if(!dataUrl || dataUrl.length<max) return res(dataUrl||"");
+    const img=new Image(); img.onload=()=>{ let w=img.width, h=img.height, q=0.8, out=dataUrl;
+      for(let i=0; i<12 && out.length>=max; i++){ const c=document.createElement("canvas"); c.width=Math.max(60,Math.round(w)); c.height=Math.max(60,Math.round(h));
+        c.getContext("2d").drawImage(img,0,0,c.width,c.height); out=c.toDataURL("image/jpeg", q); w*=0.82; h*=0.82; q=Math.max(0.45, q-0.06); }
+      res(out.length<max ? out : ""); };
+    img.onerror=()=>res(""); img.src=dataUrl; });
+}
 // tell the people newly credited
 function tellCredited(before, after, title, hash){ const was=new Set(giversOf({givers:before}).map(g=>g.uid));
-  const fresh=after.map(g=>g.uid).filter(u=>u && !was.has(u)); if(fresh.length) notifyPeople(fresh, "You were credited", `${myName()} credited you on “${title}”.`, hash, "star"); }
+  const fresh=after.map(g=>g.uid).filter(u=>u && !was.has(u)); if(!fresh.length) return;
+  if(feat("creditpost")){   // not in the cookbook for everyone yet: say it's coming, and how to follow it
+    const id=String(hash||"").replace(/^#(mysub-)?/,""), r=(RAW_RECIPES||[]).find(x=>x.id===id)||RECIPES.find(x=>x.id===id);
+    if(/^#mysub-/.test(hash||"") || (r && r.pub===false)) return notifyPeople(fresh, "You were credited",
+      `${myName()} credited you on “${title}”. It isn't in the cookbook for everyone yet – you can read it, and tap “Keep me posted” to hear how it moves along.`, hash, "star");
+  }
+  notifyPeople(fresh, "You were credited", `${myName()} credited you on “${title}”.`, hash, "star"); }
+// creditpost: “Keep me posted” – follows/{id}_{uid}; each move of a waiting recipe tells its followers where it is now
+const FOLLOW_TEXT = {proof:"It's being proofread.", yoely:"It's being checked.", kosher:"It's being checked.", approve:"It's waiting for approval.", release:"It's approved and about to be released.", done:"It's in the cookbook now!", declined:"It won't be added to the cookbook for now."};
+async function tellFollowers(x, data){
+  if(!feat("creditpost") || !db || !x || !data) return;
+  const st = data.status==="declined"||data.status==="rejected" ? "declined" : data.status==="approved" ? "done" : data.stage;
+  if(!st || !FOLLOW_TEXT[st]) return;
+  try{ const q=await db.collection("follows").where("id","==",x.id).get(); const uids=q.docs.map(d=>d.data().uid);
+    if(uids.length) notifyPeople(uids, `“${x.t||"A recipe"}” moved along`, FOLLOW_TEXT[st], st==="done"&&data.recipeId ? "#"+data.recipeId : "#mysub-"+x.id, "hourglass_flowing_sand"); }catch(e){}
+}
+async function followBtn(slot, id){
+  if(!slot || !feat("creditpost") || !db || offline || viewingAs()) return;
+  const ref=db.collection("follows").doc(id+"_"+me); let on=false; try{ on=(await ref.get()).exists; }catch(e){}
+  slot.innerHTML=`<button type="button" class="btn${on?"":" solid"}">${on?"🔕 Stop updates":"🔔 Keep me posted"}</button><span class="hint"> ${on?"You'll hear each time it moves along.":"Get a notice each time it moves along, until it's in the cookbook."}</span>`;
+  slot.querySelector("button").onclick=async e=>{ e.target.disabled=true;
+    try{ if(on) await ref.delete(); else await ref.set({id, uid:me, at:Date.now()}); toast(on?"No more updates":"We'll keep you posted"); followBtn(slot, id); }
+    catch(x){ e.target.disabled=false; toast("Couldn't save. Check your connection."); } };
+}
 // credit an existing recipe or photo, right where it is
 function giverPanel(where, list, onSave){
   const pid="gvp-"+newId();
@@ -6460,6 +6634,8 @@ const waitWhere = x => INBOX_NAME[boxOf(stageOf(x), x)] || "an inbox";
 const waitCard = x => card(Object.assign(subAsRecipe(x), {cover:""})).replace(/href="#[^"]*"/, `href="#mysub-${esc(x.id)}"`)
   .replace('<div class="rc-body">', `<div class="rc-body"><div class="sa-where">⏳ Not published yet · in ${esc(waitWhere(x))}</div>`);
 const waitBlock = (L, title) => L.length ? `<div class="section-head" style="margin-top:22px"><h2 style="font-size:22px">${title}</h2><p>Only you see ${L.length===1?"it":"them"} until ${L.length===1?"it's":"they're"} approved</p></div><div class="grid">${L.map(waitCard).join("")}</div>` : "";
+function cardBtnHTML(cardId){ return cardId && mayCards() ? `<button type="button" class="btn sm" data-card="${esc(cardId)}">📝 Original card</button>` : ""; }
+document.addEventListener("click", e=>{ const b=e.target.closest && e.target.closest("[data-card]"); if(b){ e.preventDefault(); showCard(b.dataset.card); } });
 function mySubPage(id){
   const x = [...subs, ...creditSubs, ...SHARED_SUBS].find(y=>y.id===id && (y.uid===who() || y.creditUid===who() || creditedTo(y, who()) || sharedTo(y, who())));
   if(!x){ app.innerHTML=`<section class="wrap"><div class="empty">This recipe isn't waiting anymore. <a class="link" href="#mine">My recipes</a></div></section>`; return; }
@@ -6468,7 +6644,9 @@ function mySubPage(id){
     <div class="section-head" style="margin-top:14px"><h2>${esc(x.t||"Untitled")}</h2><p>${esc(x.c||"")}</p></div>
     ${x.uid!==who()?`<p class="hint">${sharedTo(x, who()) && !creditedTo(x, who()) && x.creditUid!==who() ? `🔗 Shared with you · read only.` : `${esc(x.byName||"Someone")} added this recipe and credited it to you.`}</p>`:""}
     <div class="panel-a"><p><span class="pill wait">⏳ Not published yet</span> It's in <b>${esc(waitWhere(x))}</b>. Nobody else sees it in the cookbook until it's approved.</p>
-      <div class="pv">${previewHTML(x)}</div></div></section>`;
+      ${feat("creditpost") && x.uid!==who() ? `<p class="hint">You can read it; the team decides when it's ready.</p><div class="row" id="follow-slot"></div>` : ""}
+      ${cardBtnHTML(x.cardId)}<div class="pv">${previewHTML(x)}</div></div></section>`;
+  followBtn(document.getElementById("follow-slot"), x.id);
 }
 async function credPhotos(){ const box=document.getElementById("cred-photos"); if(!box || !db || offline) return;
   try{ const q=await db.collection("photos").where("creditUids","array-contains",who()).where("status","==","approved").get();
@@ -6487,9 +6665,10 @@ function minePage(){
     ${feat("creditlink")||feat("givers") ? (()=>{ const cw=[...creditSubs, ...(maySubsAll()?subs.filter(x=>creditedTo(x, who())):[])].filter((x,i,a)=>a.findIndex(y=>y.id===x.id)===i).filter(x=>x.status==="pending" && x.uid!==me), cr=RECIPES.filter(r=>r.creditUid===who() || creditedTo(r, who()));
       return cw.length||cr.length ? `<div class="section-head" style="margin-top:24px"><h2 style="font-size:22px">Credited to you</h2><p>Recipes someone added with your name</p></div>
       <div class="grid">${cr.map(card).join("")}${cw.map(waitCard).join("")}</div>` : ""; })() : ""}
+    ${feat("creditpost") && SHARED.some(x=>x._cred) ? `<div class="section-head" style="margin-top:12px"><h2 style="font-size:18px">Credited to you – for the team so far</h2><p>Read only</p></div><div class="grid">${SHARED.filter(x=>x._cred).map(card).join("")}</div>` : ""}
     ${feat("givers") ? `<div id="cred-photos"></div>` : ""}
-    ${feat("shareone") && (SHARED.length || SHARED_SUBS.length) ? `<div class="section-head" style="margin-top:24px"><h2 style="font-size:22px">Shared with you</h2><p>Read only</p></div>
-      <div class="grid">${SHARED.map(card).join("")}${SHARED_SUBS.filter(x=>x.status==="pending").map(waitCard).join("")}</div>` : ""}
+    ${feat("shareone") && (SHARED.some(x=>!x._cred) || SHARED_SUBS.length) ? `<div class="section-head" style="margin-top:24px"><h2 style="font-size:22px">Shared with you</h2><p>Read only</p></div>
+      <div class="grid">${SHARED.filter(x=>!x._cred).map(card).join("")}${SHARED_SUBS.filter(x=>x.status==="pending").map(waitCard).join("")}</div>` : ""}
   </section>`;
   credPhotos();
   app.querySelectorAll("[data-withdraw]").forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await db.collection("submissions").doc(b.dataset.withdraw).delete(); toast("Recipe withdrawn"); }catch(e){ b.disabled=false; toast("Couldn't withdraw. Check your connection."); } });
@@ -7420,7 +7599,8 @@ let GUIDE_DB = null;   // guide/{id}: {t, body, ord, hidden, updated, by}
 const mayGuideEdit = () => isAdmin() && !!db && !offline;
 async function guideLoad(force){
   if(GUIDE_DB && !force) return GUIDE_DB;
-  try{ const q=await db.collection("guide").get(); GUIDE_DB={}; q.docs.forEach(d=>GUIDE_DB[d.id]=d.data()); }catch(e){ GUIDE_DB = GUIDE_DB || {}; }
+  if(feat("guideoff") && (offline || !db || !navigator.onLine)){ GUIDE_DB = GUIDE_DB || store("gk-guide") || {}; return GUIDE_DB; }   // guideoff: the copy saved on this phone
+  try{ const q=await db.collection("guide").get(); GUIDE_DB={}; q.docs.forEach(d=>GUIDE_DB[d.id]=d.data()); if(feat("guideoff")) store("gk-guide", GUIDE_DB); }catch(e){ GUIDE_DB = GUIDE_DB || (feat("guideoff")?store("gk-guide"):null) || {}; }
   return GUIDE_DB;
 }
 function guideTopics(all){
@@ -7562,6 +7742,9 @@ function scanPage(cat){
     src.parts=[src.part]; src.name=file.name; read(src, 1);
   };
   const read=async(src, n)=>{
+    // cardphoto: the photos of this scan, kept with the recipes it makes (only photos, not PDF or Word files)
+    SCAN_CARD = feat("cardphoto") ? (src.parts||[]).filter(x=>x && x.inlineData && /^image\//.test(x.inlineData.mimeType||"")).slice(0,3).map(x=>"data:"+x.inlineData.mimeType+";base64,"+x.inlineData.data) : [];
+    SCAN_CARD_ID = "";
     status.innerHTML=`<div class="scan-prev">${src.preview?`<img src="${src.preview}" alt="The recipe photo">${n>1?`<span class="hint">+ ${n-1} more ${n===2?"page":"pages"}</span>`:""}`:`<div class="scan-file">${esc(src.name||"")}<span>${esc(src.label)}</span></div>`}<div><span class="spin" aria-hidden="true"></span><p><b>Reading…</b><br><span class="hint">This usually takes 10–30 seconds${src.preview?"":", longer for big files"}.</span></p></div></div>`;
     const localDrafts = () => { if(!src.text) return [];
       const fc = fileCategory(src.name) || cat || "Miscellaneous";
@@ -7690,8 +7873,8 @@ function importList(drafts, cat){
         if(d.also) d.also = feat("pesachalso") && isPesach(d.c) ? d.also.filter(x=>x!==d.c && !isPesach(x)) : d.also.filter(x=>x!==d.c && !isPesach(x));
         rememberCat(d.c); (d.also||[]).forEach(rememberCat);
         btn.textContent=`Sending… ${done+1} of ${rows.length}`;
-        { const doc=toDoc(Object.assign({}, d, {ord:0}));
-          await db.collection("submissions").doc("s-"+newId()).set({c:doc.c,t:doc.t,by:doc.by,n:doc.n,s:doc.s, ...(feat("multicat")&&doc.also&&doc.also.length?{also:doc.also}:{}), ...(doc.meals&&doc.meals.length?{meals:doc.meals}:{}), ...(doc.dish&&doc.dish.length?{dish:doc.dish}:{}), uid:actUid(), byName:actName(), status:"pending", stage:to==="hu"?"yoely":to, ...(to==="hu"?{hu:true}:{}), ...(to!=="proof"?{sentTo:to}:{}), ...((to==="yoely"||to==="hu")&&feat("private")?{priv:true}:{}), created:Date.now(), editOf:""}); }
+        { const doc=toDoc(Object.assign({}, d, {ord:0})), cardId=await saveScanCard();
+          await db.collection("submissions").doc("s-"+newId()).set({...(cardId?{cardId}:{}), c:doc.c,t:doc.t,by:doc.by,n:doc.n,s:doc.s, ...(feat("multicat")&&doc.also&&doc.also.length?{also:doc.also}:{}), ...(doc.meals&&doc.meals.length?{meals:doc.meals}:{}), ...(doc.dish&&doc.dish.length?{dish:doc.dish}:{}), uid:actUid(), byName:actName(), status:"pending", stage:to==="hu"?"yoely":to, ...(to==="hu"?{hu:true}:{}), ...(to!=="proof"?{sentTo:to}:{}), ...((to==="yoely"||to==="hu")&&feat("private")?{priv:true}:{}), created:Date.now(), editOf:""}); }
         done++;
       }
       if(to!=="proof"){ sentNotice(to, done, myName()); toast(`${done} ${done===1?"recipe":"recipes"} sent to ${INBOX_NAME[to]}`); location.hash = to; }
@@ -8473,8 +8656,12 @@ ${menuCatalog(RECIPES)}`];
     const send = async list => {
       const b=document.getElementById("rq-send"); if(b){ b.disabled=true; b.textContent="Sending…"; }
       try{
-        await db.collection("requests").doc("q-"+newId()).set({uid:actUid(), byName:actName(), items:list.map(i=>({ask:i.ask, found:i.found})),
-          text:asks.join("\n").slice(0,800), photo:photo?photo.thumb:"", status:"open", reply:"", recipeId:"", created:Date.now()});
+        // bigrequest: fit the limits – up to 12 items of 80 letters, 800 letters of text, and a photo made smaller until it fits
+        const big=feat("bigrequest"), its=(big?list.slice(0,12):list).map(i=>({ask:big?String(i.ask).slice(0,80):i.ask, found:big?(i.found||[]).slice(0,4):i.found}));
+        let txt=asks.join("\n"); if(big && txt.length>800) txt=txt.slice(0,790)+" …";
+        const pic = photo ? (big ? await fitImage(photo.thumb, 110000) : photo.thumb) : "";
+        await db.collection("requests").doc("q-"+newId()).set({uid:actUid(), byName:actName(), items:its,
+          text:txt.slice(0,800), photo:pic, status:"open", reply:"", recipeId:"", created:Date.now()});
         notifyRequest(`${myName()} is asking for a recipe`, `${myName()} wants a recipe for ${list.map(i=>i.ask).join(", ")}.`);
         F.reset(); photo=null; F.querySelector("#rq-prev").innerHTML="";
         toast(`Sent to ${ADMIN_NAME}`); items.forEach(i=>{ if(list.includes(i)) i.sent=true; }); show(true);
@@ -8665,6 +8852,17 @@ function settingsPage(){
 }
 applyTextSize();
 
+async function quietPanel(){
+  const P=document.getElementById("quietpanel"); if(!P) return;
+  delete QUIET_CACHE[me]; const q=await quietOf(me);
+  P.innerHTML=`<h3>Quiet times</h3><p class="hint">In these times, phone notices still come, but without a sound or buzz. Everything is in the app as usual.</p>
+    <label class="pub-row"><input type="checkbox" id="qt-sh" ${q.shabbos!==false?"checked":""}><span>Shabbos and Yom Tov – from candle lighting until after havdalah (New York times)</span></label>
+    <label class="pub-row"><input type="checkbox" id="qt-ni" ${q.night?"checked":""}><span>Every night, from <input type="time" id="qt-from" value="${esc(q.from||"23:00")}"> to <input type="time" id="qt-to" value="${esc(q.to||"07:00")}"></span></label>
+    <p class="hint" id="qt-now">${quietNow(q)?"🔕 It's a quiet time right now.":""}</p>`;
+  const save=async()=>{ const v={shabbos:P.querySelector("#qt-sh").checked, night:P.querySelector("#qt-ni").checked, from:P.querySelector("#qt-from").value||"23:00", to:P.querySelector("#qt-to").value||"07:00"};
+    try{ await db.collection("quiet").doc(me).set(v); QUIET_CACHE[me]={q:v, at:Date.now()}; P.querySelector("#qt-now").textContent=quietNow(v)?"🔕 It's a quiet time right now.":""; toast("Saved"); }catch(e){ toast("Couldn't save. Check your connection."); } };
+  P.querySelectorAll("input").forEach(i=>i.onchange=save);
+}
 /* ---------- phone notices for admins and employees (ntfy app) ---------- */
 async function ntfyPanel(){
   const P=document.getElementById("ntfypanel"); if(!P) return;
@@ -8675,21 +8873,26 @@ async function ntfyPanel(){
       <p class="hint">Get a notice on your phone ${what}. It uses the free ntfy app.</p>
       <div class="row mn-actions"><button type="button" class="btn solid" id="nt-on">Turn on</button></div>`;
     document.getElementById("nt-on").onclick=async e=>{ e.target.disabled=true;
-      try{ await db.collection("notify").doc(me).set({topic:"gk-"+newId()}); ntfyPanel(); }catch(x){ e.target.disabled=false; toast("Couldn't save. Check your connection."); } };
+      try{ await db.collection("notify").doc(me).set({topic:"gk-"+newId()}); if(feat("alertsafe")) await db.collection("bells").doc(me).set({topic:"gk-bell-"+newId()}); ntfyPanel(); }catch(x){ e.target.disabled=false; toast("Couldn't save. Check your connection."); } };
     return;
   }
+  let bell=""; if(feat("alertsafe")){ try{ const b=await db.collection("bells").doc(me).get(); if(b.exists) bell=b.data().topic||""; }catch(e){} }
   P.innerHTML=`<h3>Phone notices <span class="tag" style="vertical-align:2px">On</span></h3>
     <p class="hint">You get a notice ${what}. To get them on a phone:</p>
     <ol class="nt-steps">
       <li>Install the free <b>ntfy</b> app${appBuild?" from the Play Store":`: <a class="link" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android</a> · <a class="link" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone</a>`}.</li>
       <li>In ntfy, tap <b>+</b> and type this name, then tap Subscribe:<div class="nt-topic"><code>${esc(topic)}</code><button type="button" class="btn" id="nt-copy">Copy</button></div></li>
+      ${feat("alertsafe") ? (bell ? `<li>For alerts that come from customers, tap <b>+</b> again and subscribe to this name too (those come without details – open the app to see them):<div class="nt-topic"><code>${esc(bell)}</code><button type="button" class="btn" id="nt-copy2">Copy</button></div></li>`
+        : `<li>Alerts that come from customers need a second name: <button type="button" class="btn" id="nt-bell">Add it</button></li>`) : ""}
       <li>Send a test to check it works.</li>
     </ol>
     <div class="row mn-actions"><button type="button" class="btn" id="nt-test">Send a test</button><button type="button" class="btn" id="nt-off">Turn off</button></div>
     <p class="hint">Keep this name private. Anyone with it could see your notices.</p>`;
   document.getElementById("nt-copy").onclick=()=>copyText(topic);
+  const c2=document.getElementById("nt-copy2"); if(c2) c2.onclick=()=>copyText(bell);
+  const nb=document.getElementById("nt-bell"); if(nb) nb.onclick=async()=>{ nb.disabled=true; try{ await db.collection("bells").doc(me).set({topic:"gk-bell-"+newId()}); ntfyPanel(); }catch(x){ nb.disabled=false; toast("Couldn't save. Check your connection."); } };
   document.getElementById("nt-test").onclick=async()=>{ await notifyTopic(topic, "Test from Gitty's Kitchen", "Notices are working.", "", "white_check_mark"); toast("Test sent. Check your phone."); };
-  document.getElementById("nt-off").onclick=async()=>{ try{ await db.collection("notify").doc(me).delete(); toast("Phone notices are off"); ntfyPanel(); }catch(x){ toast("Couldn't save. Check your connection."); } };
+  document.getElementById("nt-off").onclick=async()=>{ try{ await db.collection("notify").doc(me).delete(); if(bell) await db.collection("bells").doc(me).delete().catch(()=>{}); toast("Phone notices are off"); ntfyPanel(); }catch(x){ toast("Couldn't save. Check your connection."); } };
 }
 
 /* ---------- my profile ---------- */
@@ -8750,6 +8953,7 @@ async function profilePage(mode){
         <div><button class="primary" type="submit">${profile.phone?"Change phone number":"Add phone number"}</button>${profile.phone?` <button type="button" class="btn" id="ph-del">Remove it</button>`:""}</div>
       </form></div>`}
     ${!acc||offline||viewingAs()||isOwner()||!(isTeam()||may("answer"))?"":`<div class="panel-a" id="ntfypanel"></div>`}
+    ${!acc||offline||pv()||!feat("quiet")?"":`<div class="panel-a" id="quietpanel"></div>`}
     ${!acc||offline||pv()?"":`<div class="panel-a" id="rcpanel"><h3>Recovery code</h3>
       <div id="rcbody">${profile.rc?`<p class="hint">You made a recovery code on ${fmtDate(profile.rcAt)}. If you've lost it, make a new one. The old one stops working.</p><button type="button" class="btn" id="rc-make">Make a new code</button>`
         :`<p class="hint">Make a recovery code so you can set a new password yourself if you ever forget it.</p><button type="button" class="primary" id="rc-make">Make a recovery code</button>`}</div></div>`}
@@ -8789,6 +8993,7 @@ async function profilePage(mode){
     list.scrollIntoView({behavior:"smooth",block:"start"}); });
 
   if(document.getElementById("ntfypanel")) ntfyPanel();
+  if(document.getElementById("quietpanel")) quietPanel();
   // recovery code
   const rcb=document.getElementById("rc-make");
   if(rcb) rcb.onclick=async()=>{
@@ -9221,7 +9426,7 @@ function routePage(){
   if(!offline && (h==="scan" || h.startsWith("scan-"))){ q.value=""; scanPage(CATS.find(x=>slug(x)==="c-"+h.slice(5))); window.scrollTo(0,0); return; }
   if(!offline && (h==="new" || h.startsWith("new-"))){ q.value=""; editor(null, CATS.find(x=>slug(x)==="c-"+h.slice(4))); window.scrollTo(0,0); return; }
   if(h==="favorites"){ q.value=""; favorites(); window.scrollTo(0,0); return; }
-  if((h==="guide" || h.startsWith("guide-")) && feat("guide") && !offline){ q.value=""; guidePage(h.startsWith("guide-")?h.slice(6):""); window.scrollTo(0,0); return; }
+  if((h==="guide" || h.startsWith("guide-")) && feat("guide") && (!offline || feat("guideoff"))){ q.value=""; guidePage(h.startsWith("guide-")?h.slice(6):""); window.scrollTo(0,0); return; }
   if(h==="opened" && feat("openedsync") && feat("recentopen")){ q.value=""; openedPage(); window.scrollTo(0,0); return; }
   if(h==="requests" && !offline){ q.value=""; requestsPage(); window.scrollTo(0,0); return; }
   if(h==="recent" || h.startsWith("recent-")){ q.value=""; recentPage(h.slice(7) || store("gk-recent")); window.scrollTo(0,0); return; }

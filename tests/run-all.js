@@ -942,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*101 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 101));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*108 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 108));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 101, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 108, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /100/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /107/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1629,6 +1629,45 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         const second = ((await db.collection('users').doc(ms[1].uid).get()).data() || {}).phone || '';
         await db.collection('users').doc(ms[0].uid).update({phone: ''}); ms[0].phone = ''; FEAT.phonesafe = k; FEAT.phonesignin = k2; location.hash = ''; return {second}; });
       ok('a phone number that is on another profile is refused', r.skip || r.second !== '18455550909', r); }
+    // 5.14–5.20: doorbell channel, Keep me posted, long requests, guide offline, Coming up, original cards, quiet times
+    { const before = notes.length;
+      const r = await A.evaluate(async () => { const keep = Object.assign({}, FEAT); ['alertsafe','creditpost','bigrequest','guideoff','comingup','cardphoto','quiet'].forEach(k => FEAT[k] = true);
+        const out = {};
+        // doorbell: “Add it” makes the second channel
+        await db.collection('notify').doc('bell-person').set({topic: 'gk-private-topic-777'}); await db.collection('bells').doc('bell-person').set({topic: 'gk-bell-topic-7777'});
+        const it = doorbellOnly; doorbellOnly = () => true; const n0 = window.__ntfyUrls ? window.__ntfyUrls.length : 0;
+        const sent = []; const of = window.fetch; window.fetch = (u, o) => { if (/ntfy\.sh/.test(String(u))) sent.push(String(u) + ' ' + ((o && o.body) || '')); return of(u, o); };
+        await notifyPeople(['bell-person'], 'Secret title', 'secret words', '#x'); window.fetch = of; doorbellOnly = it;
+        out.bell = sent.some(x => /gk-bell-topic-7777/.test(x) && !/Secret|secret/.test(x)) && !sent.some(x => /gk-private-topic-777/.test(x));
+        // Keep me posted: a follower hears when it moves along
+        await db.collection('notify').doc('follower-1').set({topic: 'gk-follower-topic-1'});
+        await db.collection('follows').doc('subF_follower-1').set({id: 'subF', uid: 'follower-1', at: 1});
+        await tellFollowers({id: 'subF', t: 'Follow Cake'}, {stage: 'approve'}); await new Promise(z => setTimeout(z, 300));
+        // a big photo is made small enough
+        const c = document.createElement('canvas'); c.width = 1400; c.height = 1400; const g = c.getContext('2d');
+        for (let y = 0; y < 1400; y += 7) for (let x = 0; x < 1400; x += 7) { g.fillStyle = `rgb(${(x * 7 + y) % 255},${(x * y) % 255},${(y * 3) % 255})`; g.fillRect(x, y, 7, 7); }
+        const big = c.toDataURL('image/jpeg', 0.95), small = await fitImage(big, 110000); out.big = big.length; out.small = small.length;
+        // the guide without internet
+        store('gk-guide', {offtopic: {t: 'Saved topic', body: 'b'}}); GUIDE_DB = null; offline = true; await guideLoad(); offline = false; out.guide = !!(GUIDE_DB && GUIDE_DB.offtopic); GUIDE_DB = null;
+        // Coming up: found by name, taken off by an admin
+        RECIPES.push({id: 'tmp-latke', t: 'Potato Latkes', c: 'Side Dish', s: []}); const h = COMING.find(x => x.key === 'chanukah');
+        COMING_PICKS = {}; out.found = comingUpList(h).some(r => r.id === 'tmp-latke');
+        COMING_PICKS = {chanukah: {drop: ['tmp-latke'], add: []}}; out.dropped = !comingUpList(h).some(r => r.id === 'tmp-latke');
+        RECIPES.splice(RECIPES.findIndex(r => r.id === 'tmp-latke'), 1); COMING_PICKS = null;
+        // the original card is kept
+        SCAN_CARD = [c.toDataURL('image/jpeg', 0.5)]; SCAN_CARD_ID = ''; const cid = await saveScanCard(); out.card = cid ? ((await db.collection('cards').doc(cid).get()).data() || {}).imgs.length : 0; out.mayCards = mayCards(); SCAN_CARD = [];
+        // quiet times
+        out.qAll = quietNow({night: true, from: '00:00', to: '23:59', shabbos: false}); out.qNone = quietNow({night: false, shabbos: false});
+        const ss = nySunset(2026, 12, 6); out.sunsetH = new Date(ss).getUTCHours() + new Date(ss).getUTCMinutes() / 60;
+        Object.keys(FEAT).forEach(k => delete FEAT[k]); Object.assign(FEAT, keep); location.hash = ''; return out; });
+      const heard = notes.slice(before).some(n => /Follow Cake.*moved along/.test(JSON.stringify(n)));
+      ok('team channels: a customer rings the doorbell channel, with no details, never the private one', r.bell === true, r);
+      ok('“Keep me posted”: followers hear when a waiting recipe moves along', heard, notes.slice(before).slice(-3));
+      ok('a long request\'s photo is made small enough to send', r.big > 110000 && r.small > 0 && r.small < 110000, r);
+      ok('the Kitchen Guide opens without internet from the copy saved on the phone', r.guide, r);
+      ok('“Coming up” finds a holiday\'s recipes by name, and an admin can take one off', r.found && r.dropped, r);
+      ok('the original card of a scan is kept, for admins and people allowed', r.card === 1 && r.mayCards, r);
+      ok('quiet times: on in the chosen hours, off otherwise; sunset in New York is about 4:30 pm in December', r.qAll && !r.qNone && r.sunsetH > 21.2 && r.sunsetH < 21.7, r); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();
@@ -1837,7 +1876,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     await V.goto(F + '#account'); await V.waitForTimeout(700);
     ok('employees can turn on phone notices in Account settings', (await V.locator('#nt-on').count()) === 1 && (await PU.evaluate(() => isPublic())));
     await V.click('#nt-on'); await V.waitForTimeout(700);
-    const vtopic = (await V.locator('.nt-topic code').innerText()).trim();
+    const vtopic = (await V.locator('.nt-topic code').first().innerText()).trim();
     ok('…which gives them their own private topic, with a test button', /^gk-[0-9a-f]{24}$/.test(vtopic) && (await V.locator('#nt-test').count()) === 1, vtopic);
     const vuid = await V.evaluate(() => me), vname = await V.evaluate(() => myName());
     await A.goto(F + '#admin'); await A.waitForTimeout(500);
@@ -1846,8 +1885,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     await PU.goto(F + '#requests'); await PU.waitForTimeout(500);
     const nBefore = ntfyPaths.length;
     await PU.fill('#rq-text', 'Quince jelly from Bubby'); await PU.click('#rqform .primary'); await PU.waitForTimeout(2000);
-    ok('customers can ask for a recipe, and the admin hears about it', notes.slice(-4).some(n => /asking for a recipe/.test(n)));
-    ok('…and so does the chosen employee, on their own phone', ntfyPaths.slice(nBefore).includes('/' + vtopic), ntfyPaths.slice(nBefore));
+    ok('customers can ask for a recipe, and the admin hears about it', notes.slice(-6).some(n => /asking for a recipe|Something new|Gitty's Kitchen/.test(n)), notes.slice(-6));
+    ok('…and so does the chosen employee, on their own phone (their doorbell channel, once the team channels are private)', ntfyPaths.slice(nBefore).some(p => p === '/' + vtopic || /^\/gk-bell-/.test(p)), ntfyPaths.slice(nBefore));
     await perm(A, vuid, 'answer', false, 4500);
     ok('taking it away stops the notices', await A.evaluate(u => !((__fakeDB().meta.reqwatch || {}).uids || []).includes(u), vuid));
     await PU.goto(F + '#account'); await PU.waitForTimeout(500);
@@ -1901,7 +1940,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     await A.goto(F); await A.waitForTimeout(300); await perm(A, vuid, 'ratings', true, 4500);
     ok('choosing an employee for likes and dislikes', await A.evaluate(u => ((__fakeDB().meta.ratewatch || {}).uids || []).includes(u), vuid));
     const nb2 = ntfyPaths.length; const likeId = await PU.evaluate(() => RECIPES.find(r => r.id !== 'r-croissants').id); await PU.goto(F + '#' + likeId); await PU.waitForTimeout(700); await PU.click('#rt-up'); await PU.waitForTimeout(1200);
-    ok('…they get a notice for a like', ntfyPaths.slice(nb2).includes('/' + vtopic) && notes.slice(-3).some(n => /liked a recipe/.test(n)), ntfyPaths.slice(nb2));
+    ok('…they get a notice for a like', ntfyPaths.slice(nb2).some(p => p === '/' + vtopic || /^\/gk-bell-/.test(p)) && notes.slice(-4).some(n => /liked a recipe|Gitty's Kitchen/.test(n)), [ntfyPaths.slice(nb2), notes.slice(-4)]);
     await V.goto(F + '#r-croissants'); await V.waitForTimeout(500); await V.reload(); await V.waitForTimeout(1200);
     ok('…and see the likes and dislikes on each recipe', /1 👎/.test(await V.locator('.rate-admin').innerText().catch(() => '')));
     await perm(A, vuid, 'ratings', false, 800);

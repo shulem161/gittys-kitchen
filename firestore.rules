@@ -295,6 +295,11 @@ service cloud.firestore {
       allow delete: if resource.data.get('src', '') == 'photo' && isTeam() && (resource.data.uid == request.auth.uid || isAdmin());
     }
     // Who sees the names on AI menus (Inbox settings). Admins choose.
+    // 5.18 comingup: recipes an admin added to or took off a holiday's “Coming up” row
+    match /meta/comingup {
+      allow get: if approvedMember();
+      allow write: if isAdmin() && request.resource.data.keys().hasOnly(['picks']) && request.resource.data.picks is map;
+    }
     match /meta/menunames {
       allow get: if approvedMember();
       allow write: if isAdmin() && request.resource.data.keys().hasOnly(['show'])
@@ -412,7 +417,9 @@ service cloud.firestore {
         // one recipe shared with a member to read (4.97 shareone)
         || (approvedMember() && request.auth.uid in resource.data.get('sharedWith', []))
         // or given by a share link the member used (shareAccess/{recipe}_{uid})
-        || (approvedMember() && exists(/databases/$(database)/documents/shareAccess/$(id + '_' + request.auth.uid)));
+        || (approvedMember() && exists(/databases/$(database)/documents/shareAccess/$(id + '_' + request.auth.uid)))
+        // or credited to them (5.15), read only
+        || (approvedMember() && request.auth.uid in resource.data.get('creditUids', []));
       // Only admins move recipes to another category; employees ask (golive, kind "move").
       // anyone on the team can ask for a recipe to be moved up, or put a hidden one into Need to proofread
       // (Cheap checks come first and the costly role lookups last: Firebase stops checking after 1,000 steps per save.)
@@ -654,8 +661,45 @@ service cloud.firestore {
 
     // Menus: the person who made one changes it; people it's shared with can read it.
     // Phone notices: each person's own private ntfy topic. The team may read it to send them a notice; customers only for people on a watch list.
+    // 5.14 alertsafe: once approved for everyone, customers can't read the team's channels; they ring bells/{uid}
+    function alertSafeOn() {
+      let f = /databases/$(database)/documents/meta/features;
+      return exists(f) && get(f).data.get('on', {}).get('alertsafe', false) == true;
+    }
+    match /bells/{uid} {
+      allow get: if approvedMember();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['topic', 'quiet'])
+        && request.resource.data.topic is string
+        && request.resource.data.topic.size() >= 16 && request.resource.data.topic.size() <= 64;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    // 5.15 creditpost: “Keep me posted” on a waiting recipe
+    match /follows/{key} {
+      allow create: if approvedMember() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['id', 'uid', 'at']) && key == request.resource.data.id + '_' + request.auth.uid;
+      allow read: if isTeam() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+    // 5.19 cardphoto: the photo(s) of the original card of a scanned recipe
+    match /cards/{id} {
+      allow create: if approvedMember() && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['imgs', 'by', 'byName', 'at']) && request.resource.data.imgs is list && request.resource.data.imgs.size() <= 3;
+      allow read: if isAdmin() || extra('cards');
+      allow update: if isTeam() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rid']) && request.resource.data.rid is string;
+      allow delete: if isAdmin();
+    }
+    // 5.20 quiet: a person's quiet times – read by whoever sends them a phone notice
+    match /quiet/{uid} {
+      allow get: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['shabbos', 'night', 'from', 'to'])
+        && request.resource.data.shabbos is bool && request.resource.data.night is bool
+        && request.resource.data.from is string && request.resource.data.from.size() <= 5
+        && request.resource.data.to is string && request.resource.data.to.size() <= 5;
+    }
     match /notify/{uid} {
-      allow get: if isTeam() || (approvedMember() && (onWatch('watch-proof', uid) || onWatch('reqwatch', uid) || onWatch('ratewatch', uid)));
+      allow get: if isTeam() || (!alertSafeOn() && approvedMember() && (onWatch('watch-proof', uid) || onWatch('reqwatch', uid) || onWatch('ratewatch', uid)));
       allow create, update: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['topic'])
         && request.resource.data.topic is string

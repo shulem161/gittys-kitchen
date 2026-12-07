@@ -736,6 +736,17 @@ await check("…and an admin can't give one to someone who isn't a member", asse
 await check('admins list a recipe\'s share links', assertSucceeds(getDocs(query(collection(ADM, 'shares'), where('rid', '==', 'r-hid')))));
 await check("…members can't", assertFails(getDocs(query(collection(PUB, 'shares'), where('rid', '==', 'r-hid')))));
 
+// 5.14–5.20
+await check('a member reads a doorbell channel', assertSucceeds(getDoc(doc(PUB, 'bells', 'adm'))));
+await check('a member asks to be kept posted', assertSucceeds(setDoc(doc(PUB, 'follows', 'subX_pub'), { id: 'subX', uid: 'pub', at: 1 })));
+await check("…but not for someone else", assertFails(setDoc(doc(PUB, 'follows', 'subX_adm'), { id: 'subX', uid: 'adm', at: 1 })));
+await check("a customer can't see original cards", assertFails(getDoc(doc(PUB, 'cards', 'c1'))));
+await check('admins can', assertSucceeds(getDoc(doc(ADM, 'cards', 'c1'))));
+await check('someone sets their own quiet times', assertSucceeds(setDoc(doc(PUB, 'quiet', 'pub'), { shabbos: true, night: true, from: '23:00', to: '07:00' })));
+await check("…not someone else's", assertFails(setDoc(doc(PUB, 'quiet', 'adm'), { shabbos: false, night: false, from: '23:00', to: '07:00' })));
+await check('admins choose Coming up recipes', assertSucceeds(setDoc(doc(ADM, 'meta', 'comingup'), { picks: { chanukah: { add: ['r1'], drop: [] } } })));
+await check("…members can't", assertFails(setDoc(doc(PUB, 'meta', 'comingup'), { picks: {} })));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
