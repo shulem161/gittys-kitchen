@@ -710,7 +710,8 @@ await check('admins clear them', assertSucceeds(deleteDoc(doc(ADM, 'signinIssues
   await check("…or someone else's", assertFails(updateDoc(doc(as('phowner'), 'users', 'phother'), { phone: '18455550102' })));
   await check('a member locks their email under their own phone number', assertSucceeds(setDoc(doc(as('phowner'), 'phoneLocks', '18455550101'), { uid: 'phowner', lock: L })));
   await check("…not under a number that isn't on their profile", assertFails(setDoc(doc(as('phowner'), 'phoneLocks', '18455550199'), { uid: 'phowner', lock: L })));
-  await check('putting the same phone on another profile does not take over the first one', assertSucceeds(updateDoc(doc(as('phother'), 'users', 'phother'), { phone: '18455550101' })).then(() => assertFails(setDoc(doc(as('phother'), 'phoneLocks', '18455550101'), { uid: 'phother', lock: L }))));
+  await check("the same phone can't go on a second profile while the first one signs in with it", assertFails(updateDoc(doc(as('phother'), 'users', 'phother'), { phone: '18455550101' })));
+  await check("…and can't take over its sign-in", assertFails(setDoc(doc(as('phother'), 'phoneLocks', '18455550101'), { uid: 'phother', lock: L })));
   await check('anyone can look up a phone number to sign in, but not list them', assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'phoneLocks', '18455550101'))).then(() => assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'phoneLocks')))));
   await check('a member removes their phone and its lock', assertSucceeds(updateDoc(doc(as('phowner'), 'users', 'phowner'), { phone: '' }).then(() => deleteDoc(doc(as('phowner'), 'phoneLocks', '18455550101'))))); }
 
@@ -730,6 +731,10 @@ await check("…and an admin can't give one to someone who isn't a member", asse
 { const L2 = { s: 'c2FsdA==', iv: 'aXZpdml2aXZpdml2', ct: 'Y2lwaGVy', n: 600000 };
   await check('a lock may say it uses 600,000 rounds', assertSucceeds(setDoc(doc(as('numowner'), 'numLocks', '4242'), { uid: 'numowner', lock: L2 })));
   await check('…but not a weaker number', assertFails(setDoc(doc(as('numowner'), 'numLocks', '4242'), { uid: 'numowner', lock: Object.assign({}, L2, { n: 1000 }) }))); }
+
+// Share links can be listed and stopped by admins (5.12)
+await check('admins list a recipe\'s share links', assertSucceeds(getDocs(query(collection(ADM, 'shares'), where('rid', '==', 'r-hid')))));
+await check("…members can't", assertFails(getDocs(query(collection(PUB, 'shares'), where('rid', '==', 'r-hid')))));
 
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);

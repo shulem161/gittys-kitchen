@@ -351,7 +351,7 @@ service cloud.firestore {
       allow list: if false;
       allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'lock']) && lockOk(request.resource.data.lock)
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('phone', '') == ph
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('phone', '') == ph   // 5.13: also in one batch with the profile
         && (resource == null || resource.data.uid == request.auth.uid
             || !exists(/databases/$(database)/documents/users/$(resource.data.uid))
             || get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('phone', '') != ph);
@@ -470,7 +470,7 @@ service cloud.firestore {
     // Share links (4.97): an admin makes a code for one recipe; whoever has the code can claim read access once let in
     match /shares/{code} {
       allow get: if signedIn();
-      allow list: if false;
+      allow list: if isAdmin();   // 5.12: the share panel lists a recipe's links
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['rid', 'by', 'at', 'kind']) && request.resource.data.rid is string;
       allow delete: if isAdmin();
     }
@@ -756,7 +756,11 @@ service cloud.firestore {
         // a member's own phone number (optional; digits only, or '' to remove it)
         || (signedIn() && request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone'])
-            && phoneOk(request.resource.data.phone))
+            && phoneOk(request.resource.data.phone)
+            // 5.13: not a number whose sign-in belongs to another profile
+            && (request.resource.data.phone == ''
+                || !existsAfter(/databases/$(database)/documents/phoneLocks/$(request.resource.data.phone))
+                || getAfter(/databases/$(database)/documents/phoneLocks/$(request.resource.data.phone)).data.uid == request.auth.uid))
         // a member changing their own name: the new name must already point to them
         || (signedIn() && request.auth.uid == uid
             && resource.data.status == 'approved'

@@ -45,3 +45,8 @@ in Gittys-Kitchen-backup.zip). Never commit keys or the Firebase service account
 
 ## Rules for automated check-ups
 Report bugs and suggestions; do not push changes to the live site without the owner's go-ahead.
+
+### Owner decisions — on purpose, do not report these as problems
+- When someone asks for a recipe to move up, one employee may both approve and release it (decided 2026-12-06).
+- Credited customers are told about a recipe before they can open it ("it's coming", with status updates on request),
+  read-only and without a say in publishing (decided 2026-12-06).

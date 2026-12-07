@@ -942,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*99 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 99));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*101 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 101));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 99, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 101, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /98/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /100/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1610,6 +1610,25 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         const noN = Object.assign({}, lock); delete noN.n; const wrongRounds = await openLock(noN, 'blue river 42');   // n is what opens it
         FEAT.lockhard = k; return {bad, good, n: lock.n, back, left, wrongRounds}; });
       ok('passwords need 8+ characters and not a common one; locks are stronger; a removed member\'s locks go', r.bad.every(Boolean) && r.good.every(Boolean) && r.n === 600000 && r.back === 'x@example.com' && !r.left && r.wrongRounds === '', r); }
+    // sharestop: stopping a link deletes it and every pass that came through it
+    { const r = await A.evaluate(async () => { const k = FEAT.sharestop; FEAT.sharestop = true;
+        await db.collection('shares').doc('STOPME01').set({rid: 'rs1', by: 'x', at: Date.now()});
+        await db.collection('shareAccess').doc('rs1_u1').set({rid: 'rs1', uid: 'u1', code: 'STOPME01', at: 1});
+        await db.collection('shareAccess').doc('rs1_u2').set({rid: 'rs1', uid: 'u2', code: 'direct', at: 1});
+        await stopShareLink('STOPME01');
+        const r = {share: (await db.collection('shares').doc('STOPME01').get()).exists, viaLink: (await db.collection('shareAccess').doc('rs1_u1').get()).exists, direct: (await db.collection('shareAccess').doc('rs1_u2').get()).exists};
+        await db.collection('shareAccess').doc('rs1_u2').delete(); FEAT.sharestop = k; return r; });
+      ok('stopping a share link ends it and takes away the access of everyone who came through it', !r.share && !r.viaLink && r.direct, r); }
+    // phonesafe: an admin can't put a number that's on another profile
+    { const r = await A.evaluate(async () => { const k = FEAT.phonesafe, k2 = FEAT.phonesignin; FEAT.phonesafe = true; FEAT.phonesignin = true;
+        const ms = members.filter(x => x.uid !== me && x.status === 'approved'); if (ms.length < 2) { FEAT.phonesafe = k; FEAT.phonesignin = k2; return {skip: true}; }
+        await db.collection('users').doc(ms[0].uid).update({phone: '18455550909'}); ms[0].phone = '18455550909';
+        location.hash = 'admin'; route(); await new Promise(z => setTimeout(z, 400));
+        const b = document.querySelector('[data-act="phone"][data-uid="' + ms[1].uid + '"]'); b.click(); await new Promise(z => setTimeout(z, 200));
+        const ed = document.querySelector('.ph-edit'); ed.querySelector('input').value = '845 555 0909'; ed.querySelector('.btn.solid').click(); await new Promise(z => setTimeout(z, 600));
+        const second = ((await db.collection('users').doc(ms[1].uid).get()).data() || {}).phone || '';
+        await db.collection('users').doc(ms[0].uid).update({phone: ''}); ms[0].phone = ''; FEAT.phonesafe = k; FEAT.phonesignin = k2; location.hash = ''; return {second}; });
+      ok('a phone number that is on another profile is refused', r.skip || r.second !== '18455550909', r); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();
