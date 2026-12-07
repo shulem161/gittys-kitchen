@@ -28,9 +28,9 @@ Family cookbook web app for Shulem Schlesinger (admin). Live at https://shulem16
 and suggested changes, `editOf` = recipe id) · `photos/{id}` (base64 JPEG `img` + `thumb`, status).
 Admin = whoever owns `names/shulem schlesinger`. Notifications: ntfy.sh topic in `NTFY_TOPIC`.
 
-## Releasing a change — only four times a day (owner's rule, after GitHub suspended his account)
+## Releasing a change — only every 3 hours (owner's rule, after GitHub suspended his account)
 NEVER push to `main` yourself. `main` publishes the site, deploys the rules and runs data changes; to keep GitHub
-activity low, it only moves at about 6 am, 12 noon, 6 pm and 12 midnight New York time, when the owner's scheduled task
+activity low, it only moves every 3 hours – about 3, 6, 9 and 12 o'clock, day and night, New York time – when the owner's scheduled task
 "Publish Gitty's Kitchen updates" runs the tests and fast-forwards `main` to `next`.
 1. Work on branch `next` (create it from `origin/main` if it doesn't exist). Edit `index.html`, with a new `UPDATES` entry and
 `feat()` switch for the update. 2. Bump `WEB_VERSION` in index.html, `"web"` in version.json and `CACHE` in sw.js together.
