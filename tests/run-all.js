@@ -942,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*98 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 98));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*99 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 99));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 98, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 99, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /97/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /98/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1087,7 +1087,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const pubId = await A.evaluate(() => RECIPES.find(r => pubVisible(r) && !r.rv).id);
       const S = await ctx.newPage(); S.on('pageerror', e => errors.push(e.message)); await S.goto(F.replace(/#.*$/, '') + '?shared=1#' + pubId); await S.waitForTimeout(600);
       const sh2 = await S.locator('h2').first().innerText(), shNote = await S.locator('.shared-note').count();
-      await S.fill('#nm', 'Shared Sam'); await S.fill('#em', mailOf('Shared Sam')); await S.fill('#pw', 'sam1234'); await S.fill('#pw2', 'sam1234'); await S.click('#fake-robot').catch(() => {}); await S.click('.primary'); await S.waitForTimeout(700);
+      await S.fill('#nm', 'Shared Sam'); await S.fill('#em', mailOf('Shared Sam')); await S.fill('#pw', 'sam12345x'); await S.fill('#pw2', 'sam12345x'); await S.click('#fake-robot').catch(() => {}); await S.click('.primary'); await S.waitForTimeout(700);
       if (await S.locator('#ev-check').count()) { await S.evaluate(() => __fakeVerify()); await S.click('#ev-check'); await S.waitForTimeout(700); }
       await A.goto(F + '#admin'); await A.waitForTimeout(600); await A.locator('.mrow', {hasText: 'Shared Sam'}).locator('[data-act=approve]').click(); await A.waitForTimeout(1500);
       ok('a shared link without an account opens “Ask to join”, then goes to the recipe once approved', sh2 === 'Ask to join' && shNote === 1 && S.url().endsWith('#' + pubId) && (await S.locator('.rhead h1').count()) === 1, [sh2, shNote, S.url(), (await S.locator('#app').innerText()).slice(0, 200)]);
@@ -1598,6 +1598,18 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         await db.collection('recipes').doc(r0.id).update({sharedWith: []}); await db.collection('shareAccess').doc(r0.id + '_' + m.uid).delete(); r0.sharedWith = [];
         FEAT.sharekeep = k; return {a1, gone, back}; });
       ok('sharing gives the person their own pass, un-sharing takes it away, and earlier shares get passes', r.skip || (r.a1.kind === 'sub' && r.a1.code === 'direct' && r.gone && r.back), r); }
+    // lockhard: 8+ characters and not common; stronger locks; locks go when a member is removed
+    { const r = await A.evaluate(async () => { const k = FEAT.lockhard; FEAT.lockhard = true;
+        const bad = ['short1', '12345678', 'password1', 'aaaaaaaa', 'abcdefgh', 'Mindel123'].map(p => !!pwProblem(p, 'Mindel Schlesinger'));
+        const good = ['blue river 42', 'Challah&Kugel9', 'zebrawafer77'].map(p => !pwProblem(p, 'Mindel Schlesinger'));
+        const lock = await makeLock('x@example.com', 'blue river 42'); const back = await openLock(lock, 'blue river 42');
+        await db.collection('numLocks').doc('7171').set({uid: 'gone-uid', lock}); await db.collection('phoneLocks').doc('18455557171').set({uid: 'gone-uid', lock});
+        await db.collection('users').doc('gone-uid').set({name: 'Gone Person', status: 'approved', no: 7171, phone: '18455557171'});
+        await removeMember({uid: 'gone-uid', name: 'Gone Person', no: 7171, phone: '18455557171'});
+        const left = (await db.collection('numLocks').doc('7171').get()).exists || (await db.collection('phoneLocks').doc('18455557171').get()).exists;
+        const noN = Object.assign({}, lock); delete noN.n; const wrongRounds = await openLock(noN, 'blue river 42');   // n is what opens it
+        FEAT.lockhard = k; return {bad, good, n: lock.n, back, left, wrongRounds}; });
+      ok('passwords need 8+ characters and not a common one; locks are stronger; a removed member\'s locks go', r.bad.every(Boolean) && r.good.every(Boolean) && r.n === 600000 && r.back === 'x@example.com' && !r.left && r.wrongRounds === '', r); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();

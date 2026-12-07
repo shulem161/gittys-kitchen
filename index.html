@@ -1507,7 +1507,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.10";
+const WEB_VERSION = "5.11";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1562,6 +1562,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["lockhard","5.11","2026-12-06","Stronger passwords for name, number and phone sign-in","New passwords now need at least 8 characters and can’t be a common one (like 12345678 or password1) – when joining, changing a password, or using a reset code or link. Signing in with your name, account number or phone works only with such a password, and is protected more strongly than before. Someone with an older short password still signs in with their email or name as always, and the app asks them to choose a stronger one to use their number or phone. When a member is removed or deletes their profile, their number and phone sign-in are removed too.",false],
   ["sharekeep","5.10","2026-12-04","A recipe you share always reaches their account","When you share a recipe with someone (also one still waiting in an inbox, like Private), they now get their own pass to it, the same as when they open a share link – so it shows under “Shared with you” on their account every time. Before, an employee could miss it. Recipes you shared earlier get their passes the next time you open the app. Taking someone off the share takes the pass away.",false],
   ["appcheck","5.09","2026-12-03","Protect the AI tools (App Check)","The AI tools (scanning recipes, menu ideas) now prove to Firebase that they’re used from Gitty’s Kitchen, using an invisible Google check (Fraud Defense, free up to 10,000 a month) – nothing changes for anyone using the app. It starts once the Fraud Defense key is in the app. Once you approve it for Everyone and it’s live, Claude tells you when to turn on “Enforce” in Firebase → App Check, so nobody can use your AI from anywhere else.",false],
   ["resetkeep","5.08","2026-12-03","Password resets keep everything, and finish by themselves","When someone uses a reset code or link, their new sign-in now keeps their employee permissions (like which inboxes they have), their settings and Recently opened – before, the permissions were lost. And if a reset ever stops halfway (it happened to Yoel on an old copy of the app), the app finishes it the next time they open it, instead of showing “Profile removed”.",false],
@@ -1909,17 +1910,40 @@ document.addEventListener("visibilitychange", ()=>{ if(state==="unverified" && !
 // password (PBKDF2 + AES-GCM), so only the right password opens it. The locks are made when they sign in, change their
 // password or use a reset code, once the update is on for them; without a lock, name sign-in works as before.
 const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), unb64 = t => Uint8Array.from(atob(t), c=>c.charCodeAt(0));
-async function lockKey(pw, salt){
+// lockhard: new passwords need 8+ characters and can't be a common one; locks are only made with such a password, use
+// 600,000 PBKDF2 rounds (stored as n, older locks stay at 200,000), and go away when the member is removed or leaves.
+const PW_COMMON = new Set(("password password1 password12 password123 passw0rd p@ssword p@ssw0rd 12345678 123456789 1234567890 0123456789 87654321 "+
+  "11111111 00000000 88888888 99999999 12341234 11223344 12121212 qwertyui qwerty12 qwerty123 qwertyuiop asdfghjk asdfasdf zxcvbnm1 1q2w3e4r 1qaz2wsx "+
+  "abcd1234 abc12345 abcdefgh iloveyou iloveyou1 sunshine princess football baseball welcome1 welcome123 letmein1 monkey12 dragon12 trustno1 "+
+  "superman starwars whatever shalom12 shalom123 kosher123 recipes1 recipe123 cookbook kitchen1 kitchen123 gittys123 gittyskitchen").split(" "));
+const pwHint = () => feat("lockhard") ? "At least 8 characters" : "At least 6 characters";
+function pwProblem(p, name){
+  p=String(p||"");
+  if(!feat("lockhard")) return p.length<6 ? "Choose a password with at least 6 characters." : "";
+  if(p.length<8) return "Choose a password with at least 8 characters.";
+  const low=p.toLowerCase(), nm=String(name||"").toLowerCase().replace(/\s+/g,"");
+  if(PW_COMMON.has(low) || /^(.)\1+$/.test(p) || "01234567890123456789".includes(p) || "98765432109876543210".includes(p) || "abcdefghijklmnopqrstuvwxyz".includes(low)
+    || (nm.length>=3 && low.replace(/[^a-z]/g,"").includes(nm.slice(0,Math.min(nm.length,6))) && low.replace(/[^0-9]/g,"").length<=4 && low.length<12))
+    return "That password is too easy to guess. Choose another one – a few words together work well.";
+  return "";
+}
+const LOCK_ROUNDS = () => feat("lockhard") ? 600000 : 200000;
+async function lockKey(pw, salt, rounds){
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:200000, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:rounds||200000, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+}
+async function dropLocks(x, uid){   // a removed or leaving member: their number / phone / name locks go too
+  if(!feat("lockhard") || !db || !x) return;
+  for(const [col, id] of [["numLocks", x.no?String(x.no):""], ["phoneLocks", x.phone||""]]){
+    if(!id) continue; try{ const d=await db.collection(col).doc(id).get(); if(d.exists && d.data().uid===uid) await db.collection(col).doc(id).delete(); }catch(e){} }
 }
 async function makeLock(email, pw){
-  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
-  const ct=await crypto.subtle.encrypt({name:"AES-GCM", iv}, await lockKey(pw, salt), new TextEncoder().encode(email));
-  return {s:b64(salt), iv:b64(iv), ct:b64(ct)};
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), n=LOCK_ROUNDS();
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM", iv}, await lockKey(pw, salt, n), new TextEncoder().encode(email));
+  return Object.assign({s:b64(salt), iv:b64(iv), ct:b64(ct)}, n!==200000 ? {n} : {});
 }
 async function openLock(l, pw){
-  try{ const pt=await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(l.iv)}, await lockKey(pw, unb64(l.s)), unb64(l.ct)); return new TextDecoder().decode(pt); }
+  try{ const pt=await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(l.iv)}, await lockKey(pw, unb64(l.s), l.n||200000), unb64(l.ct)); return new TextDecoder().decode(pt); }
   catch(e){ return ""; }
 }
 async function writeLocks(pw){
@@ -1928,6 +1952,7 @@ async function writeLocks(pw){
   for(let i=0; i<40 && !(profile && profile.status==="approved" && auth.currentUser && me===auth.currentUser.uid); i++) await new Promise(z=>setTimeout(z,500));
   await new Promise(z=>setTimeout(z,1500));   // after syncMyEmail has tidied the name
   const u=auth&&auth.currentUser; if(!u || !u.email || !profile || profile.status!=="approved" || me!==u.uid || !feat("signinany")) return;
+  if(feat("lockhard") && pwProblem(pw, profile.name)) return;   // a short or common password: no lock (email and name sign-in still work)
   try{
     const lock=await makeLock(u.email, pw), nk=nameKey(profile.name);
     const n=await db.collection("names").doc(nk).get();
@@ -1965,6 +1990,7 @@ async function askLockPw(){
     b.disabled=true; b.textContent="Checking…";
     try{ await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw)); }
     catch(x){ b.disabled=false; b.textContent="Turn on"; err.textContent=/wrong-password|invalid-credential|invalid-login/.test((x&&x.code)||"") ? "That password isn't right." : errText(x); err.hidden=false; return; }
+    if(feat("lockhard") && pwProblem(pw, profile.name)){ b.disabled=false; b.textContent="Turn on"; err.textContent="Your password is right, but too short or too easy to guess for this. Change it first in Account settings (8+ characters), then this turns on by itself."; err.hidden=false; return; }
     b.textContent="Saving…"; await writeLocks(pw); close(); toast("Done – you can sign in with "+how.replace(/<[^>]*>/g,"")); };
   setTimeout(()=>{ const i=box.querySelector("#la-pw"); if(i) i.focus(); }, 50);
 }
@@ -2035,6 +2061,7 @@ function setFavs(list){
 }
 async function setStatus(uid,status,role){ await db.collection("users").doc(uid).update(Object.assign({status, decided: Date.now()}, role?{role}:{})); }
 async function removeMember(m){
+  await dropLocks(m, m.uid);
   if(feat("safermove")){   // both at once: never a free name with the old profile still there
     const b=db.batch(); b.delete(db.collection("names").doc(nameKey(m.name))); b.delete(db.collection("users").doc(m.uid)); return b.commit();
   }
@@ -2065,6 +2092,7 @@ async function signinIssuesHTML(){
 async function deleteMe(){
   const u=auth.currentUser, name=myName();
   reportSignin("deleted", u, name);
+  await dropLocks(profile, u.uid);
   if(feat("safedelete")){   // name and profile go together, or nothing changes and they're told
     pendingCreate=true;
     try{
@@ -2158,7 +2186,7 @@ async function resetLinkPage(msg){
   const F = shell(`<h2>Set a new password</h2>
     <p class="sub">This link is for your profile. Your favorites and everything else stay.</p>
     <div class="field"><label for="rl-nm">Your name <small>(change it if you like)</small></label><input id="rl-nm" type="text" autocomplete="name" maxlength="40" value="${esc(keyToName(R.key))}"></div>
-    <div class="field"><label for="rl-pw">New password</label><input id="rl-pw" type="password" autocomplete="new-password" placeholder="At least 6 characters"></div>
+    <div class="field"><label for="rl-pw">New password</label><input id="rl-pw" type="password" autocomplete="new-password" placeholder="${pwHint()}"></div>
     <div class="field"><label for="rl-pw2">Confirm new password</label><input id="rl-pw2" type="password" autocomplete="new-password"></div>
     ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:""}
     <button class="primary" type="submit">Save</button>
@@ -2173,7 +2201,7 @@ async function resetLinkPage(msg){
     const p=F.querySelector("#rl-pw").value, newName=cleanName(nm.value);
     if(nameEdited && newName.length<2) return resetLinkPage("Enter your full name.");
     if(nameEdited && /[\/]/.test(newName)) return resetLinkPage("Names can't include a slash (/).");
-    if(p.length<6) return resetLinkPage("Choose a new password with at least 6 characters.");
+    if(pwProblem(p, nameEdited?newName:keyToName(R.key))) return resetLinkPage(pwProblem(p, nameEdited?newName:keyToName(R.key)));
     if(p!==F.querySelector("#rl-pw2").value) return resetLinkPage("The two passwords don't match. Type them again.");
     btn.disabled=true; btn.textContent="Saving…";
     try{
@@ -3004,7 +3032,7 @@ function authScreen(msg){
       <div class="field"><label for="nm">Your full name</label><input id="nm" type="text" autocomplete="name" maxlength="40" placeholder="e.g. Gitty Schlesinger" value="${esc(authDraft.nm||"")}"></div>
       <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email" inputmode="email" maxlength="100" placeholder="you@example.com" value="${esc(authDraft.em||"")}"></div>
       ${feat("phonesignin")?`<div class="field"><label for="ph">Phone number <small>(optional)</small></label><input id="ph" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="e.g. 845 555 1234" value="${esc(authDraft.ph||"")}"></div>`:""}
-      <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="new-password" placeholder="At least 6 characters"></div>
+      <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="new-password" placeholder="${pwHint()}"></div>
       <div class="field"><label for="pw2">Confirm password</label><input id="pw2" type="password" autocomplete="new-password"></div>
       ${RECAPTCHA_KEY?`<div id="robot" class="robot"></div>`:""}
       ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:""}
@@ -3019,7 +3047,7 @@ function authScreen(msg){
       <p class="fg-or">No email on your profile? Use a reset code from ${esc(ADMIN_NAME)}, or your own recovery code.</p>
       <div class="field"><label for="nm">Your name</label><input id="nm" type="text" autocomplete="username" maxlength="40" value="${esc(store("gk-lastname")||"")}"></div>
       <div class="field"><label for="code">Code</label><input id="code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="e.g. 7KQ2-M9XD"></div>
-      <div class="field"><label for="pw">New password</label><input id="pw" type="password" autocomplete="new-password" placeholder="At least 6 characters"></div>
+      <div class="field"><label for="pw">New password</label><input id="pw" type="password" autocomplete="new-password" placeholder="${pwHint()}"></div>
       <div class="field"><label for="pw2">Confirm new password</label><input id="pw2" type="password" autocomplete="new-password"></div>
       ${msg?`<p class="err" role="alert">${esc(msg)}</p>`:""}
       <button class="primary" type="submit">Set new password</button>
@@ -3062,7 +3090,7 @@ function authScreen(msg){
     if(authMode==="forgot"){
       const code=cleanCode(F.querySelector("#code").value);
       if(code.length<8) return gate("Enter the code. It has 8 or 12 letters and numbers.");
-      if(p.length<6) return gate("Choose a new password with at least 6 characters.");
+      if(pwProblem(p, name)) return gate(pwProblem(p, name));
       if(p!==F.querySelector("#pw2").value) return gate("The two passwords don't match. Type them again.");
       btn.disabled=true; btn.textContent="Saving…";
       try{ store("gk-lastname", name); await recoverAccount(name, code, p); writeLocks(p); authMode="signin"; setTimeout(()=>toast("New password saved"),600); }
@@ -3077,7 +3105,7 @@ function authScreen(msg){
       if(name.includes("@")) return gate("Type your name here, and your email in the Email box.");
       if(!EMAIL_RE.test(email)) return gate("Enter your email address, like you@example.com.");
       if(/[\/]/.test(name)) return gate("Names can't include a slash (/).");
-      if(p.length<6) return gate("Choose a password with at least 6 characters.");
+      if(pwProblem(p, name)) return gate(pwProblem(p, name));
       if(p!==F.querySelector("#pw2").value) return gate("The two passwords don't match. Type them again.");
       if(RECAPTCHA_KEY && !robotOk()) return gate("Tick “I'm not a robot”.");
     } else if(!p) return gate("Enter your password.");
@@ -8688,7 +8716,7 @@ async function profilePage(mode){
     ${!acc||offline||pv()?"":`<div class="panel-a"><h3>Change password</h3>
       <form id="pwform" class="pw-form" novalidate>
         <div class="field"><label for="pw-old">Current password</label><input id="pw-old" type="password" autocomplete="current-password"></div>
-        <div class="field"><label for="pw-new">New password</label><input id="pw-new" type="password" autocomplete="new-password" placeholder="At least 6 characters"></div>
+        <div class="field"><label for="pw-new">New password</label><input id="pw-new" type="password" autocomplete="new-password" placeholder="${pwHint()}"></div>
         <div class="field"><label for="pw-new2">Confirm new password</label><input id="pw-new2" type="password" autocomplete="new-password"></div>
         <p class="err" id="pw-err" role="alert" hidden></p>
         <div><button class="primary" type="submit">Change password</button></div>
@@ -8773,7 +8801,7 @@ async function profilePage(mode){
     const oldp=F.querySelector("#pw-old").value, np=F.querySelector("#pw-new").value, np2=F.querySelector("#pw-new2").value;
     err.hidden=true;
     if(!oldp) return fail("Enter your current password.");
-    if(np.length<6) return fail("Choose a new password with at least 6 characters.");
+    if(pwProblem(np, profile&&profile.name)) return fail(pwProblem(np, profile&&profile.name));
     if(np!==np2) return fail("The two new passwords don't match. Type them again.");
     if(np===oldp) return fail("The new password is the same as the current one.");
     const btn=F.querySelector(".primary"); btn.disabled=true; btn.textContent="Changing…";
@@ -8791,6 +8819,7 @@ async function profilePage(mode){
       const ph=normPhone(phF.querySelector("#ph-new").value), pw=phF.querySelector("#ph-pw").value;
       if(!ph) return fail("Type your phone number with the area code, like 845 555 1234.");
       if(!pw) return fail("Type your password.");
+      if(feat("lockhard") && pwProblem(pw, profile.name)) return fail("To sign in with a phone number you need a stronger password (8+ characters, not a common one). Change your password first.");
       const b=phF.querySelector(".primary"); b.disabled=true; b.textContent="Saving…";
       try{
         const u=auth.currentUser; await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));

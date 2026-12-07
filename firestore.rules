@@ -328,8 +328,9 @@ service cloud.firestore {
     }
     // Sign in with name or account number (5.01): the email, locked with the person's password
     function lockOk(l) {
-      return l is map && l.keys().hasOnly(['s', 'iv', 'ct'])
-        && l.s is string && l.s.size() <= 40 && l.iv is string && l.iv.size() <= 40 && l.ct is string && l.ct.size() <= 400;
+      return l is map && l.keys().hasOnly(['s', 'iv', 'ct', 'n'])
+        && l.s is string && l.s.size() <= 40 && l.iv is string && l.iv.size() <= 40 && l.ct is string && l.ct.size() <= 400
+        && (!('n' in l) || (l.n is int && l.n >= 200000 && l.n <= 5000000));   // PBKDF2 rounds (5.11)
     }
     match /numLocks/{no} {
       allow get: if true;

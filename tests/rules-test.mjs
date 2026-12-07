@@ -726,6 +726,11 @@ await check('an admin gives a member a pass to a shared recipe', assertSucceeds(
 await check("…a member can't give themselves one without a link", assertFails(setDoc(doc(PUB, 'shareAccess', 'r-old_pub'), { rid: 'r-old', uid: 'pub', code: 'direct', at: 1 })));
 await check("…and an admin can't give one to someone who isn't a member", assertFails(setDoc(doc(ADM, 'shareAccess', 'r-hid_nobody'), { rid: 'r-hid', uid: 'nobody', code: 'direct', at: 1 })));
 
+// Stronger locks (5.11): the number of PBKDF2 rounds may be stored, within limits
+{ const L2 = { s: 'c2FsdA==', iv: 'aXZpdml2aXZpdml2', ct: 'Y2lwaGVy', n: 600000 };
+  await check('a lock may say it uses 600,000 rounds', assertSucceeds(setDoc(doc(as('numowner'), 'numLocks', '4242'), { uid: 'numowner', lock: L2 })));
+  await check('…but not a weaker number', assertFails(setDoc(doc(as('numowner'), 'numLocks', '4242'), { uid: 'numowner', lock: Object.assign({}, L2, { n: 1000 }) }))); }
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
