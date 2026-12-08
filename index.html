@@ -1489,7 +1489,7 @@ const EXTRA_PERMS = [["editdirect","Edit recipes directly, without sending a req
   ["cards","See the photo of the original handwritten card of a scanned recipe"],["holidays","Choose which holidays a recipe shows before (“Coming up” on the home page)"],["kosher","The Not kosher inbox"],["members","Approve or deny people who ask to join"],["activity","See Activity: who added, changed or moved what"],["portal","Customer portal settings: what customers can see and do"],["proofread","Proofread recipes (the Need to proofread inbox)"],["review","Approve recipes and photos (the For approval inbox)"],["release","Release approved recipes, to the public or for the team only (the Ready to release inbox)"],["answer","Recipe requests: see them, answer them, and get a notice for new ones"],["inbox","Read and answer suggestions & comments"],["viewas","Log in as a customer, to see exactly what they see"],["ratings","Likes and dislikes: see them, and get a notice for each one"],["yoely","The Yoely inbox: put recipes in it and clear them (cleared, they go straight to For approval)"],["scanto","Choose the first inbox for a new recipe they scan or add: Need to proofread, Yoely or Not kosher"],["labels","Change recipes' labels: meal (and healthy snack or treat), dish type, dairy/meat/pareve and good for Pesach"]];
 const isExtra = k => EXTRA_PERMS.some(x=>x[0]===k);
 const EMP_EXTRA = ["del","moverec","pub","kosher","members","activity","portal"];
-const extraPerms = () => EXTRA_PERMS.filter(([k])=>(k!=="cards" || feat("cardphoto")) && (k!=="holidays" || feat("holidaypick")) && (k!=="editdirect" || feat("empedit")) && (k!=="scanto" || feat("scanto")) && (k!=="labels" || feat("labels")) && (!EMP_EXTRA.includes(k) || feat("empextra")));
+const extraPerms = () => EXTRA_PERMS.filter(([k])=>(k!=="cards" || feat("cardphoto")) && (k!=="holidays" || feat("holidaypick")) && (k!=="editdirect" || feat("empedit")) && (k!=="scanto" || feat("scanto")) && (k!=="labels" || feat("labels")) && (!EMP_EXTRA.includes(k) || feat("empextra"))).map(([k,l,...x])=>[k, String(l).replace(/\bYoely\b/g, YO()), ...x]);   // the inbox's current name (Private)
 // Employee settings (meta/employees) apply to every employee; a person's own Permissions override them.
 let EMP = {allow:{}};
 // huoff: like every other inbox, Grandma's Hungarian Recipes is off for everyone until it's given to them
@@ -1515,7 +1515,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.25";
+const WEB_VERSION = "5.28";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1616,6 +1616,8 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["newbytype","5.28","2026-12-08","New recipes in each tab","In Categories, each tab has its own New recipes tile: All year round shows only new year-round recipes, Pesach only what was just added or moved into Pesach, Commercial only what was just added or moved into Commercial, and Holidays shows the recipes just added to a holiday. The “All Pesach” (and “All Commercial”) tile is gone – the sections are there instead.", false],
+  ["hideempty","5.27","2026-12-08","No empty categories","Customers only see categories that have at least one recipe they're allowed to see – an empty category (like Appetizers with 0) doesn't show for them anymore. And the Customer portal page only lists categories that have recipes.",false],
   ["holidaypick","5.25","2026-12-07","Choose a recipe's holidays, and Show all","“Coming up” on the home page shows 4 recipes with “Show all” for the rest. And on any recipe, admins have a “🕎 Holidays” button: tick the holidays it should show before (Rosh Hashana, Chanukah, Purim, Shavuos…) or untick one it shouldn't – saved for every year. You can tick as many holidays as you like – for year-round and Commercial recipes alike. Categories also gets a Holidays button: one tile per holiday with all its recipes – they keep their own category and number. Pesach stays its own section with its own button (its recipes use ingredients and rules only for Pesach); the Pesach tile under Holidays opens that same section. Pesach recipes can only be chosen for Pesach. You can let employees do it too, with the new permission “Choose which holidays a recipe shows before”.",false],
   ["cattypes","5.24","2026-12-07","Categories: All year round, Pesach, Commercial","Categories now opens with three buttons on top: All year round, Pesach and Commercial. All year round shows the year-round categories (Cakes, Kugel…); Pesach and Commercial each show their own sections. Customers see the Commercial button only once it has a recipe they can see.",false],
   ["pesachonly","5.23","2026-12-07","Pesach recipes only in Pesach","Pesach recipes show only in the Pesach category – no longer also in a year-round category like Cakes (this replaces 4.84). Recipes that were put in both stay saved that way, but only show under Pesach. In a recipe file, “Category: Pesach, Cakes” now puts it only in Pesach.",false],
@@ -2460,12 +2462,14 @@ function wireToday(){
 // cattypes: Categories opens on three kinds – All year round, Pesach, Commercial; Pesach and Commercial show their sections
 function typeTiles(main){
   const L=RECIPES.filter(r=>r.c===main), secs=L.some(r=>r.sec) ? sectionsOf(L) : [];
-  const tile=(href, label, n, ic)=>`<a class="cat" href="${href}"><div class="ic">${icon(ic)}</div><h3>${esc(label)}</h3><span>${n} ${n===1?"recipe":"recipes"}</span></a>`;
-  return tile("#"+slug(main), `All ${main}`, L.length, main) + secs.map(s0=>tile("#"+slug(main)+"--"+secSlug(s0), s0, L.filter(r=>secOf(r)===s0).length, SEC_ICON[s0]||s0)).join("");
+  // each tile shows what its recipe numbers start with, like the year-round tiles (2 = Pesach, 206 = its 6th section…)
+  const tile=(href, label, n, ic, pre)=>`<a class="cat" href="${href}">${pre?`<span class="catcode" title="Recipe codes start with ${pre}">${pre}</span>`:""}<div class="ic">${icon(ic)}</div><h3>${esc(label)}</h3><span>${n} ${n===1?"recipe":"recipes"}</span></a>`;
+  // newbytype: no “All Pesach” tile when there are sections – the sections cover it (it stays when there are none, as the only way in)
+  return (feat("newbytype") ? newTile(kindOfCat(main)) : "") + (feat("newbytype") && secs.length ? "" : tile("#"+slug(main), `All ${main}`, L.length, main, catPrefix(main))) + secs.map(s0=>tile("#"+slug(main)+"--"+secSlug(s0), s0, L.filter(r=>secOf(r)===s0).length, SEC_ICON[s0]||s0, secPrefix(main, s0))).join("");
 }
 function catTiles(only){
   const d=recentList(864e5).length, w=recentList(7*864e5).length;
-  return `<a class="cat cat-new" href="#recent"><span class="catcode">${w?`${w} new`:"New"}</span><div class="ic">${TOOL_IC.spark}</div><h3>New recipes</h3><span>${d?`${d} added today`:w?`${w} added this week`:"See what's been added"}</span></a>${CATS.filter(c=>!only || only(c)).map(c=>{const n=RECIPES.filter(r=>inCat(r,c)).length;
+  return `${feat("newbytype") && only ? newTile("year") : `<a class="cat cat-new" href="#recent"><span class="catcode">${w?`${w} new`:"New"}</span><div class="ic">${TOOL_IC.spark}</div><h3>New recipes</h3><span>${d?`${d} added today`:w?`${w} added this week`:"See what's been added"}</span></a>`}${CATS.filter(c=>!only || only(c)).map(c=>{const n=RECIPES.filter(r=>inCat(r,c)).length;
     return `<a class="cat" href="#${slug(c)}">${catPrefix(c)?`<span class="catcode" title="Recipe codes start with ${catPrefix(c)}">${catPrefix(c)}</span>`:""}<div class="ic">${icon(c)}</div><h3>${esc(c)}</h3><span>${n} ${n===1?"recipe":"recipes"}</span></a>`}).join("")}`;
 }
 const DL_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
@@ -2535,7 +2539,7 @@ const mayHolidays = () => isAdmin() || (feat("holidaypick") && may("holidays"));
 // the recipes keep their own category and number, this is only another way to find them
 function holidayTiles(){
   if(!COMING_PICKS){ comingUpLoad().then(()=>{ if(location.hash==="#categories") categoriesPage(); }); }
-  return COMING.map(h=>{
+  return (feat("newbytype") && COMING_PICKS ? newTile("holidays") : "") + COMING.map(h=>{
     if(h.cat){ const n=RECIPES.filter(r=>isPesach(r.c)).length;   // Pesach keeps its own button; this tile opens the same Pesach section
       return `<a class="cat" href="#${slug("Pesach")}"><div class="ic">${icon("Pesach")}</div><h3>Pesach</h3><span>${n} ${n===1?"recipe":"recipes"} · its own section</span></a>`; }
     const n=comingUpList(h).length;
@@ -2561,6 +2565,7 @@ async function holidayBox(r, btn){
       <p class="hint">${isPesach(r.c) ? "Pesach recipes can only show before Pesach." : "Tick as many as you like. Each ticked one shows on the home page about 3 weeks before that holiday, every year."}</p>`;
     box.querySelectorAll("[data-hol]").forEach(c=>c.onchange=async()=>{ const h=COMING.find(x=>x.key===c.dataset.hol), P=Object.assign({add:[], drop:[]}, (COMING_PICKS||{})[h.key]||{});
       P.add=P.add.filter(y=>y!==r.id); P.drop=P.drop.filter(y=>y!==r.id); if(c.checked) P.add.push(r.id); else P.drop.push(r.id);
+      if(feat("newbytype")){ P.at=Object.assign({}, P.at||{}); delete P.at[r.id]; if(c.checked) P.at[r.id]=Date.now(); }
       COMING_PICKS=Object.assign({}, COMING_PICKS||{}, {[h.key]:P});
       try{ await db.collection("meta").doc("comingup").set({picks:COMING_PICKS}); toast(c.checked?`Shows before ${h.name}`:`Not before ${h.name}`); }catch(e){ toast("Couldn't save. Check your connection."); }
       draw(); }); };
@@ -2577,12 +2582,12 @@ function wireComingUp(){
         <button type="button" class="btn" id="cu-done">Done</button></div>`;
       const save=async P=>{ COMING_PICKS=Object.assign({}, COMING_PICKS||{}, {[h.key]:P}); try{ await db.collection("meta").doc("comingup").set({picks:COMING_PICKS}); }catch(e){ toast("Couldn't save. Check your connection."); } draw(); };
       const cur=()=>Object.assign({add:[], drop:[]}, (COMING_PICKS||{})[h.key]||{});
-      box.querySelectorAll("[data-cuoff]").forEach(x=>x.onclick=()=>{ const P=cur(), id=x.dataset.cuoff; P.add=P.add.filter(y=>y!==id); if(!P.drop.includes(id)) P.drop.push(id); save(P); });
+      box.querySelectorAll("[data-cuoff]").forEach(x=>x.onclick=()=>{ const P=cur(), id=x.dataset.cuoff; P.add=P.add.filter(y=>y!==id); if(!P.drop.includes(id)) P.drop.push(id); if(P.at){ P.at=Object.assign({}, P.at); delete P.at[id]; } save(P); });
       const inp=box.querySelector("#cu-add"), hits=box.querySelector("#cu-hits");
       inp.oninput=()=>{ const q=inp.value.trim().toLowerCase(); if(q.length<2){ hits.innerHTML=""; return; }
         const on=new Set(comingUpList(h).map(r=>r.id)), R=RECIPES.filter(r=>!on.has(r.id) && (h.cat ? isPesach(r.c) : !isPesach(r.c)) && (r.t||"").toLowerCase().includes(q)).slice(0,8);
         hits.innerHTML=R.map(r=>`<button type="button" class="chip" data-cuadd="${esc(r.id)}">+ ${esc(r.t)}</button>`).join("") || `<p class="hint">No recipe with that name.</p>`;
-        hits.querySelectorAll("[data-cuadd]").forEach(x=>x.onclick=()=>{ const P=cur(), id=x.dataset.cuadd; P.drop=P.drop.filter(y=>y!==id); if(!P.add.includes(id)) P.add.push(id); save(P); }); };
+        hits.querySelectorAll("[data-cuadd]").forEach(x=>x.onclick=()=>{ const P=cur(), id=x.dataset.cuadd; P.drop=P.drop.filter(y=>y!==id); if(!P.add.includes(id)) P.add.push(id); if(feat("newbytype")) P.at=Object.assign({}, P.at||{}, {[id]:Date.now()}); save(P); }); };
       box.querySelector("#cu-done").onclick=()=>{ box.innerHTML=""; route(); };
     };
     draw(); };
@@ -3430,7 +3435,7 @@ function adminPage(){
   if(feat("resetlink") && !adminPage.checked){ adminPage.checked=true; const had=Object.keys(shownCodes).length; checkKeptCodes().then(gone=>{ if((gone || Object.keys(shownCodes).length!==had) && location.hash==="#admin") adminPage(); }); }
 }
 const INBOX_PERMS = [["yoely",""+YO()+""],["proofread","1. Need to proofread"],["review","2. For approval"],["release","3. Ready to release"],["answer","Recipe requests"],["inbox","Suggestions & comments"],["ratings","Likes & dislikes"]];
-const isInboxPerm = k => INBOX_PERMS.some(x=>x[0]===k) || k==="hu";
+const isInboxPerm = k => INBOX_PERMS.some(x=>x[0]===k) || k==="hu" || (k==="kosher" && feat("allinboxes"));   // Not kosher is set in Inbox settings, not Employee settings
 // allinboxes: every inbox has a row in Inbox settings, in the same order as the Inboxes menu.
 // A new inbox goes in this list too, so it shows up there: [permission, name] or [key, name, "who gets it" text].
 const INBOX_ROWS = () => [
@@ -3506,7 +3511,7 @@ function publicPage(){
       <p class="hint">Tick the recipes public members may see. Open a category to choose recipe by recipe, or use Show all / Hide all for the whole category. A category is open to them as long as at least one of its recipes is ticked. New recipes follow their category's last Show all / Hide all.</p>
       <div class="field" style="margin:12px 0 4px"><label for="pub-q">Find a recipe</label><input id="pub-q" type="search" autocomplete="off" placeholder="Type a name or code, e.g. kugel or LA012"></div>
       <div class="pub-hits" id="pub-hits"></div>
-      <ul class="pub-cats">${CATS.map(c=>{ const x=sum(c);
+      <ul class="pub-cats">${CATS.filter(c=>!feat("hideempty") || sum(c).n>0).map(c=>{ const x=sum(c);   // hideempty: no empty categories here
         return `<li data-pcat="${esc(c)}"><div class="pub-top"><div><b>${esc(c)}</b><span class="hint" data-psum>${x.txt}</span></div>
           <div class="pub-btns"><button type="button" class="btn sm${x.on===x.n&&x.n?" on":""}" data-pc="${esc(c)}" data-pv="1">Send hidden ones to go public</button><button type="button" class="btn sm${!x.on&&x.n?" on":""}" data-pc="${esc(c)}" data-pv="0">Hide all</button></div></div>
           ${x.n?`<details class="pub-pick" data-pd="${esc(c)}" ${pubOpen.has(c)?"open":""}><summary>Choose recipes</summary><div class="pub-list">${pubOpen.has(c)?recList(c):""}</div></details>`:""}</li>`; }).join("")}</ul>
@@ -5442,6 +5447,8 @@ function setRecipes(list){
   NK = feat("nk") ? sortRecipes(list.filter(r=>r.rv==="kosher")) : [];
   RECIPES = sortRecipes(hide ? list.filter(r=>r.rv!=="kosher") : list);
   CATS = [...new Set([...ORDER.filter(c=>RECIPES.some(r=>r.c===c) || ALWAYS_SHOW.includes(c)), ...(feat("commercial")&&!isPublic()?["Commercial"]:[]), ...RECIPES.map(r=>r.c), ...RECIPES.flatMap(alsoOf), ...(feat("addcat")&&!isPublic()?(CODEMAP.added||[]):[])])].sort(byName);
+  // hideempty: customers only see categories that have a recipe they can see
+  if(feat("hideempty") && isPublic()) CATS = CATS.filter(c=>RECIPES.some(r=>inCat(r,c)));
 }
 (function(){ const c=store("gk-recipes"); if(c && c.length) setRecipes(c); })();
 // photopub: every dish photo carries its recipe's public setting (pub), so customers can be given only the photos of
@@ -8786,7 +8793,24 @@ function requestsAdminPage(){
 }
 
 /* ---------- new recipes ---------- */
-const addedAt = r => { const h=(r.history||[]).find(x=>x.a==="added"); return h ? +h.at||0 : 0; };
+let RECENT_AT = null;   // newbytype: while a tab's New list draws, “newest” sorts by when the recipe came into that tab
+const addedAt = r => { if(RECENT_AT) return RECENT_AT(r); const h=(r.history||[]).find(x=>x.a==="added"); return h ? +h.at||0 : 0; };
+// newbytype: each Categories tab has its own New recipes – year-round, Pesach, Commercial, and “just added to a holiday”.
+// A recipe is new in a tab from when it was added, or moved in from another tab (e.g. moved into Commercial).
+const kindOfCat = c => isPesach(c) ? "pesach" : isCommercial(c) ? "commercial" : "year";
+const KIND_NAME = {year:"All year round", pesach:"Pesach", commercial:"Commercial", holidays:"Holidays"};
+const kindTitle = k => k==="holidays" ? "Just added to a holiday" : k==="year" ? "New recipes" : `New ${KIND_NAME[k]} recipes`;
+function joinedAt(r){ const old=RECENT_AT; RECENT_AT=null; let t=addedAt(r); RECENT_AT=old; const k=kindOfCat(r.c);
+  for(const h of r.history||[]) if(h && h.a==="moved" && +h.at>t && kindOfCat(String(h.fromC||h.from||"").split(" · ")[0])!==k) t=+h.at;
+  return t; }
+const holAddedAt = r => Math.max(0, ...COMING.filter(h=>!h.cat).map(h=>+((((COMING_PICKS||{})[h.key]||{}).at||{})[r.id])||0));
+function recentOf(kind, ms){ const since=Date.now()-ms;
+  if(kind==="holidays"){ const on=new Set(COMING.filter(h=>!h.cat).flatMap(h=>comingUpList(h).map(r=>r.id)));
+    return RECIPES.filter(r=>on.has(r.id) && holAddedAt(r)>since).sort((a,b)=>holAddedAt(b)-holAddedAt(a) || byName(a.t,b.t)); }
+  return RECIPES.filter(r=>kindOfCat(r.c)===kind && joinedAt(r)>since).sort((a,b)=>joinedAt(b)-joinedAt(a) || byName(a.t,b.t));
+}
+function newTile(kind){ const d=recentOf(kind, 864e5).length, w=recentOf(kind, 7*864e5).length;
+  return `<a class="cat cat-new" href="#recent-${store("gk-recent")||"week"}.${kind}"><span class="catcode">${w?`${w} new`:"New"}</span><div class="ic">${TOOL_IC.spark}</div><h3>${esc(kindTitle(kind))}</h3><span>${d?`${d} ${kind==="holidays"?"today":"added today"}`:w?`${w} ${kind==="holidays"?"this week":"added this week"}`:"See what's been added"}</span></a>`; }
 const RECENT = [["6h","Last 6 hours",6*36e5],["day","Last 24 hours",864e5],["week","Last 7 days",7*864e5],["month","Last 30 days",30*864e5]];
 const recentList = ms => RECIPES.filter(r=>addedAt(r) > Date.now()-ms).sort((a,b)=>addedAt(b)-addedAt(a) || byName(a.t,b.t));
 function whenText(t){
@@ -8796,17 +8820,23 @@ function whenText(t){
   const d=Math.round(h/24); return d===1?"yesterday":`${d} days ago`;
 }
 function recentPage(which){
-  const pick = RECENT.find(x=>x[0]===which) || RECENT[1];
-  store("gk-recent", pick[0]);
-  const list = recentList(pick[2]), so = sortChoice("recent", SO_ALL, "newest");
-  app.innerHTML = `<section class="wrap">${tabs("__new")}
-    <div class="section-head"><h2>New recipes</h2><p>${list.length} ${list.length===1?"recipe":"recipes"} added</p></div>
-    <nav class="sec-nav" aria-label="How far back">${RECENT.map(([k,l,ms])=>`<a class="sec-pill${k===pick[0]?" on":""}" href="#recent-${k}"${k===pick[0]?' aria-current="page"':""}>${l} <span>${recentList(ms).length}</span></a>`).join("")}</nav>
+  let [w0, kind] = String(which||"").split("."); if(!feat("newbytype") || !KIND_NAME[kind]) kind="";
+  if(kind==="holidays" && !COMING_PICKS){ comingUpLoad().then(()=>{ if(location.hash.startsWith("#recent")) recentPage(which); }); }
+  const pick = RECENT.find(x=>x[0]===w0) || RECENT[1];
+  store("gk-recent", pick[0]); if(kind) store("gk-cattype", kind);
+  const L = ms => kind ? recentOf(kind, ms) : recentList(ms), suf = kind ? "."+kind : "";
+  const list = L(pick[2]), so = sortChoice("recent", SO_ALL, "newest");
+  if(kind) RECENT_AT = kind==="holidays" ? holAddedAt : joinedAt;
+  try{
+  app.innerHTML = `<section class="wrap">${kind ? `<a class="back" href="#categories">← ${esc(KIND_NAME[kind])}</a>` : tabs("__new")}
+    <div class="section-head"><h2>${kind ? esc(kindTitle(kind)) : "New recipes"}</h2><p>${list.length} ${list.length===1?"recipe":"recipes"} added${kind==="holidays"?" to a holiday":kind==="pesach"||kind==="commercial"?" to "+KIND_NAME[kind]:""}</p></div>
+    <nav class="sec-nav" aria-label="How far back">${RECENT.map(([k,l,ms])=>`<a class="sec-pill${k===pick[0]?" on":""}" href="#recent-${k}${suf}"${k===pick[0]?' aria-current="page"':""}>${l} <span>${L(ms).length}</span></a>`).join("")}</nav>
     ${list.length>1?sortBar("recent", SO_ALL, so):""}
     ${list.length ? sortedCards(sortList(list, so), so)
-      : `<div class="empty">No recipes were added in the ${pick[1].toLowerCase()}.${pick[0]!=="month"?` <a class="link" href="#recent-${RECENT[RECENT.indexOf(pick)+1][0]}">See a longer time</a>`:""}</div>`}
+      : `<div class="empty">No recipes were added${kind==="holidays"?" to a holiday":kind==="pesach"||kind==="commercial"?" to "+KIND_NAME[kind]:""} in the ${pick[1].toLowerCase()}.${pick[0]!=="month"?` <a class="link" href="#recent-${RECENT[RECENT.indexOf(pick)+1][0]}${suf}">See a longer time</a>`:""}</div>`}
   </section>`;
-  wireSort(()=>recentPage(pick[0]));
+  } finally { RECENT_AT = null; }
+  wireSort(()=>recentPage(pick[0]+suf));
 }
 
 /* ---------- designs ---------- */

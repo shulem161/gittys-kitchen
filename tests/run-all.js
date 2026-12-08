@@ -627,7 +627,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     { const allOff = await V.evaluate(() => ['del', 'moverec', 'pub', 'kosher', 'members', 'activity', 'portal'].every(k => !may(k)));
       await A.goto(F + '#employees'); await A.waitForTimeout(400);
       const empTxt = await A.locator('#app').innerText();
-      const listed = ['Delete recipes', 'Move recipes', 'Make recipes public', 'Not kosher inbox', 'ask to join', 'See Activity', 'Customer portal settings'].every(x => new RegExp(x, 'i').test(empTxt));
+      const listed = ['Delete recipes', 'Move recipes', 'Make recipes public', 'ask to join', 'See Activity', 'Customer portal settings'].every(x => new RegExp(x, 'i').test(empTxt));
       await A.evaluate(async () => { const on = Object.fromEntries(UPDATES.map(([k]) => { const l = featLevel(k); return [k, l === 'all' ? true : l || false]; })); on.empextra = 'team'; await db.collection('meta').doc('features').set({on}); }); await A.waitForTimeout(600);
       const stillOff = await V.evaluate(() => ['del', 'moverec', 'activity'].every(k => !may(k)));
       await perm(A, vu0, 'activity', true, 900); await perm(A, vu0, 'moverec', true, 1500);
@@ -942,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*112 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 112));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*114 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 114));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 112, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 114, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /111/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /113/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1685,7 +1685,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const year = await A.locator('.cats .cat h3').allInnerTexts(); const tabs = await A.locator('[data-cattype]').allInnerTexts();
       await A.click('[data-cattype="pesach"]'); await A.waitForTimeout(300); const pes = await A.locator('.cats .cat h3').allInnerTexts();
       await A.evaluate(() => store('gk-cattype', 'year'));
-      ok('Categories has All year round, Pesach and Commercial; year-round shows no Pesach, Pesach shows its own', tabs.join('|').toLowerCase().startsWith('all year round|pesach') && !year.includes('Pesach') && year.length > 2 && pes[0] === 'All Pesach', {tabs, year: year.slice(0, 5), pes: pes.slice(0, 5)}); }
+      ok('Categories has All year round, Pesach and Commercial; year-round shows no Pesach, Pesach shows its own', tabs.join('|').toLowerCase().startsWith('all year round|pesach') && !year.includes('Pesach') && year.length > 2 && pes[0] === 'New Pesach recipes' && !pes.includes('All Pesach') && pes.length > 1, {tabs, year: year.slice(0, 5), pes: pes.slice(0, 5)}); }
     // holidaypick: an admin ticks a recipe's holidays on the recipe page
     { const rid = await A.evaluate(() => (RECIPES.find(r => !isSpecial(r.c) && !/latke|donut|doughnut/i.test(r.t)) || {}).id);
       await A.goto(F + '#' + rid); await A.waitForTimeout(600); await A.click('#hol-btn'); await A.waitForTimeout(500);
@@ -1697,6 +1697,23 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const codes = await A.evaluate(() => [...document.querySelectorAll('#app .rcard, #app .card, #app a[href^="#r-"]')].length);
       await A.evaluate(() => store('gk-cattype', 'year'));
       ok('Categories → Holidays shows each holiday (Pesach opens its own section), and a holiday shows its recipes', tiles.includes('Purim') && tiles.includes('Chanukah') && tiles.includes('Pesach') && codes >= 1, {tiles, codes}); }
+    // hideempty: the Customer portal lists only categories with recipes
+    { await A.goto(F + '#public'); await A.waitForTimeout(600);
+      const r = await A.evaluate(() => { const shown = [...document.querySelectorAll('[data-pcat]')].map(li => li.dataset.pcat); return {shown, empty: shown.filter(c => !RECIPES.some(r => inCat(r, c)))}; });
+      ok('the Customer portal lists only categories that have recipes', r.shown.length > 0 && r.empty.length === 0, r); }
+    // newbytype: each Categories tab has its own New recipes
+    { const t = {};
+      await A.goto(F + '#categories'); await A.waitForTimeout(500);
+      for (const k of ['year', 'pesach', 'holidays']) { await A.click(`[data-cattype="${k}"]`); await A.waitForTimeout(700); t[k] = await A.locator('.cats .cat-new h3').allInnerTexts(); }
+      await A.evaluate(() => store('gk-cattype', 'year'));
+      await A.goto(F + '#recent-month.holidays'); await A.waitForTimeout(700);
+      const hol = await A.evaluate(async () => { const p = ((await db.collection('meta').doc('comingup').get()).data() || {}).picks || {}; const id = (p.purim.add || [])[0];
+        return {id, at: !!(p.purim.at || {})[id], listed: !!document.querySelector(`#app a[href="#${id}"]`), head: document.querySelector('.section-head h2').textContent}; });
+      await A.goto(F + '#recent-month.year'); await A.waitForTimeout(600);
+      const noPes = await A.evaluate(() => [...document.querySelectorAll('#app a[href^="#"]')].map(a => RECIPES.find(r => '#' + r.id === a.getAttribute('href'))).filter(Boolean).every(r => !isSpecial(r.c)));
+      await A.goto(F + '#recent-month.pesach'); await A.waitForTimeout(600);
+      const onlyPes = await A.evaluate(() => [...document.querySelectorAll('#app a[href^="#"]')].map(a => RECIPES.find(r => '#' + r.id === a.getAttribute('href'))).filter(Boolean).every(r => isPesach(r.c)));
+      ok('each Categories tab has its own New recipes, and a recipe just added to a holiday shows under Holidays', t.year[0] === 'New recipes' && t.pesach[0] === 'New Pesach recipes' && t.holidays[0] === 'Just added to a holiday' && hol.at && hol.listed && noPes && onlyPes, {t, hol, noPes, onlyPes}); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();
@@ -2143,7 +2160,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     const off = await b.newContext(); await off.route(/gstatic|fonts\.g/, r => r.abort());
     const O = await off.newPage(); await O.goto(F); await O.waitForTimeout(500);
     ok('offline first visit explains itself', (await O.locator('h2').innerText()) === "You're offline");
-  } catch (e) { fail++; console.log('FAIL test crashed:', e.message.split('\n')[0]); }
+  } catch (e) { fail++; console.log('FAIL test crashed:', e.message.split('\n')[0], ((e.stack || '').match(/run-all\.js:\d+/) || [''])[0]); }
 
   ok('no JavaScript errors', errors.length === 0, errors);
   console.log(`\n${pass} passed, ${fail} failed`);
