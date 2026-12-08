@@ -129,6 +129,7 @@ body.in-pane .updbar,body.in-pane .pvbar{display:none!important}
 .rl-cancel{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 body.gk-ac .grecaptcha-badge{visibility:hidden}.recap-note{font-size:12px;margin:-4px 0 8px}
 .sh-links{margin-top:10px}.sh-linklist{list-style:none;padding:0;margin:6px 0}.sh-linklist li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line,#ddd)}
+.cat-kinds{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}.cat-kinds .chip{border:1px solid var(--line,#ddd);background:transparent;border-radius:999px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;color:inherit}.cat-kinds .chip.on{background:var(--accent,#2C5A9E);border-color:transparent;color:#fff}
 .upd-acts{display:flex;flex-direction:column;gap:6px;flex:none;max-width:48%}.upd-for{font-size:12px;font-weight:700;color:var(--muted)}.upd-list li.no{opacity:.8}.upd-list li.no .upd-state{color:#a33}
 .upd-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
 .upd-tabs button{padding:11px 10px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
@@ -1180,6 +1181,7 @@ const ICONS={
  "Desserts":'<path d="M10 14 16 29l6-15"/><path d="M9 14a7 7 0 1 1 14 0Z"/><path d="M12 11c1-2 3-3 5-3"/>',
  "Dips":'<path d="M4 16h24a12 9 0 0 1-24 0Z"/><path d="M8 16c2-2 5-2 8-1s6 1 8-1"/><path d="M19 13 25 4l3 2-5 8"/>',
  "Pesach":'<rect x="5" y="6" width="22" height="20" rx="2"/><path d="M5 12h22M5 19h22" stroke-dasharray="1 3"/><path d="M11 6v20M21 6v20" stroke-dasharray="1 3"/>',
+ "Commercial":'<path d="M5 13 7 6h18l2 7"/><path d="M5 13c0 2 2 3 3.7 3S12 15 12 13c0 2 1.7 3 4 3s4-1 4-3c0 2 1.6 3 3.3 3S27 15 27 13"/><path d="M7 16v10h18V16"/><path d="M13 26v-6h6v6"/>',
  "Miscellaneous":'<path d="M9 8h14v3H9z"/><path d="M8 11h16v14a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3z"/><path d="M12 17h8M12 21h6"/>'
 };
 const icon = c => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[c]||ICONS.Miscellaneous}</svg>`;
@@ -1261,6 +1263,11 @@ const freeCode = (r, code) => r && r.code && r.code!==code ? [...(r.oldCodes||[]
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";   // the old letters, in order: A → 01, B → 02 …
 const num2 = v => /^\d+$/.test(String(v||"")) ? String(+v).padStart(2,"0") : String((CODE_LETTERS.indexOf(v)+1)||99).padStart(2,"0");
 const isPesach = c => /^pesach$/i.test(c||"");
+// commercial: its own type of category, like Pesach – it has sections (e.g. a Pesach section for commercial Pesach recipes),
+// its codes start with 3 (Pesach's with 2); its recipes stay only in Commercial, and recipes go into it only by moving them
+const SPECIAL_PRE = {pesach:"2", commercial:"3"};
+const isSpecial = c => isPesach(c) || (/^commercial$/i.test(c||"") && feat("commercial"));
+const specialPre = c => SPECIAL_PRE[String(c||"").toLowerCase()] || "2";
 const codeOf = r => r && r.code ? r.code : "";
 const noText = r => codeOf(r);
 const noChip = r => codeOf(r) ? `<span class="nochip" title="Recipe code">${esc(codeOf(r))}</span>` : "";
@@ -1277,11 +1284,11 @@ function secLetter(c, s, map){
 }
 const hasSections = c => !!(CODEMAP.secs[c] && Object.keys(CODEMAP.secs[c]).length) || RECIPES.some(r=>r.c===c && r.sec);
 // What a category's (or a section's) codes start with, as shown on its tile
-const catPrefix = c => isPesach(c) ? "2" : CODEMAP.cats[c] ? "1"+num2(CODEMAP.cats[c]) : "";
-const secPrefix = (c, s) => { const sl=CODEMAP.secs[c]&&CODEMAP.secs[c][s]; if(!sl) return ""; return isPesach(c) ? "2"+num2(sl) : CODEMAP.cats[c] ? "1"+num2(CODEMAP.cats[c])+num2(sl) : ""; };
+const catPrefix = c => isSpecial(c) ? specialPre(c) : CODEMAP.cats[c] ? "1"+num2(CODEMAP.cats[c]) : "";
+const secPrefix = (c, s) => { const sl=CODEMAP.secs[c]&&CODEMAP.secs[c][s]; if(!sl) return ""; return isSpecial(c) ? specialPre(c)+num2(sl) : CODEMAP.cats[c] ? "1"+num2(CODEMAP.cats[c])+num2(sl) : ""; };
 // What a new code in category c (and section s) starts with (gives the category or section a number if it has none yet)
 function codePre(c, s){
-  if(isPesach(c)) return "2" + secLetter(c, s || "Family recipes");
+  if(isSpecial(c)) return specialPre(c) + secLetter(c, s || (isPesach(c) ? "Family recipes" : "General"));
   let pre = "1" + codeLetter(c); if(hasSections(c) || s) pre += secLetter(c, s || "Family recipes"); return pre;
 }
 // subcode: numbers given to new recipes waiting in the inboxes (codeholds/{code}: {sid, at}); kept while it waits, then a year
@@ -1479,10 +1486,10 @@ let PUB = {allow:{}, cats:{}};
 // the extras are off unless granted. Public members all share the Customer portal settings. Admins can do everything.
 const EXTRA_PERMS = [["editdirect","Edit recipes directly, without sending a request (not delete, move or make public)"],
   ["del","Delete recipes (and the Duplicate recipes page)"],["moverec","Move recipes to another category, and OK move requests"],["pub","Make recipes public or team only, and OK go-public requests"],
-  ["cards","See the photo of the original handwritten card of a scanned recipe"],["kosher","The Not kosher inbox"],["members","Approve or deny people who ask to join"],["activity","See Activity: who added, changed or moved what"],["portal","Customer portal settings: what customers can see and do"],["proofread","Proofread recipes (the Need to proofread inbox)"],["review","Approve recipes and photos (the For approval inbox)"],["release","Release approved recipes, to the public or for the team only (the Ready to release inbox)"],["answer","Recipe requests: see them, answer them, and get a notice for new ones"],["inbox","Read and answer suggestions & comments"],["viewas","Log in as a customer, to see exactly what they see"],["ratings","Likes and dislikes: see them, and get a notice for each one"],["yoely","The Yoely inbox: put recipes in it and clear them (cleared, they go straight to For approval)"],["scanto","Choose the first inbox for a new recipe they scan or add: Need to proofread, Yoely or Not kosher"],["labels","Change recipes' labels: meal (and healthy snack or treat), dish type, dairy/meat/pareve and good for Pesach"]];
+  ["cards","See the photo of the original handwritten card of a scanned recipe"],["holidays","Choose which holidays a recipe shows before (“Coming up” on the home page)"],["kosher","The Not kosher inbox"],["members","Approve or deny people who ask to join"],["activity","See Activity: who added, changed or moved what"],["portal","Customer portal settings: what customers can see and do"],["proofread","Proofread recipes (the Need to proofread inbox)"],["review","Approve recipes and photos (the For approval inbox)"],["release","Release approved recipes, to the public or for the team only (the Ready to release inbox)"],["answer","Recipe requests: see them, answer them, and get a notice for new ones"],["inbox","Read and answer suggestions & comments"],["viewas","Log in as a customer, to see exactly what they see"],["ratings","Likes and dislikes: see them, and get a notice for each one"],["yoely","The Yoely inbox: put recipes in it and clear them (cleared, they go straight to For approval)"],["scanto","Choose the first inbox for a new recipe they scan or add: Need to proofread, Yoely or Not kosher"],["labels","Change recipes' labels: meal (and healthy snack or treat), dish type, dairy/meat/pareve and good for Pesach"]];
 const isExtra = k => EXTRA_PERMS.some(x=>x[0]===k);
 const EMP_EXTRA = ["del","moverec","pub","kosher","members","activity","portal"];
-const extraPerms = () => EXTRA_PERMS.filter(([k])=>(k!=="cards" || feat("cardphoto")) && (k!=="editdirect" || feat("empedit")) && (k!=="scanto" || feat("scanto")) && (k!=="labels" || feat("labels")) && (!EMP_EXTRA.includes(k) || feat("empextra")));
+const extraPerms = () => EXTRA_PERMS.filter(([k])=>(k!=="cards" || feat("cardphoto")) && (k!=="holidays" || feat("holidaypick")) && (k!=="editdirect" || feat("empedit")) && (k!=="scanto" || feat("scanto")) && (k!=="labels" || feat("labels")) && (!EMP_EXTRA.includes(k) || feat("empextra")));
 // Employee settings (meta/employees) apply to every employee; a person's own Permissions override them.
 let EMP = {allow:{}};
 // huoff: like every other inbox, Grandma's Hungarian Recipes is off for everyone until it's given to them
@@ -1508,7 +1515,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.21";
+const WEB_VERSION = "5.25";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1609,9 +1616,13 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["holidaypick","5.25","2026-12-07","Choose a recipe's holidays, and Show all","“Coming up” on the home page shows 4 recipes with “Show all” for the rest. And on any recipe, admins have a “🕎 Holidays” button: tick the holidays it should show before (Rosh Hashana, Chanukah, Purim, Shavuos…) or untick one it shouldn't – saved for every year. You can tick as many holidays as you like – for year-round and Commercial recipes alike. Categories also gets a Holidays button: one tile per holiday with all its recipes – they keep their own category and number. Pesach stays its own section with its own button (its recipes use ingredients and rules only for Pesach); the Pesach tile under Holidays opens that same section. Pesach recipes can only be chosen for Pesach. You can let employees do it too, with the new permission “Choose which holidays a recipe shows before”.",false],
+  ["cattypes","5.24","2026-12-07","Categories: All year round, Pesach, Commercial","Categories now opens with three buttons on top: All year round, Pesach and Commercial. All year round shows the year-round categories (Cakes, Kugel…); Pesach and Commercial each show their own sections. Customers see the Commercial button only once it has a recipe they can see.",false],
+  ["pesachonly","5.23","2026-12-07","Pesach recipes only in Pesach","Pesach recipes show only in the Pesach category – no longer also in a year-round category like Cakes (this replaces 4.84). Recipes that were put in both stay saved that way, but only show under Pesach. In a recipe file, “Category: Pesach, Cakes” now puts it only in Pesach.",false],
+  ["commercial","5.22","2026-12-07","New category: Commercial","A new type of category, Commercial, next to the year-round categories and Pesach. For you and the team it's always there (even before it has recipes); customers only see it once it has a recipe they're allowed to see. It has its own sections inside – for example a Pesach section for commercial Pesach recipes – and its recipe numbers start with 3 (year-round 1, Pesach 2). A Commercial recipe stays only in Commercial. To put a recipe in Commercial, move it with “Move to another category”, one recipe at a time (the “All in …” box is off for Commercial).",false],
   ["quiet","5.20","2026-12-06","Quiet times","Everyone can set quiet times in Account settings: Shabbos and Yom Tov (from candle lighting until after havdalah, New York times – on unless they turn it off) and, if they like, every night between hours they choose. In a quiet time a phone notice still comes, but without a sound or buzz; everything is in the app as usual.",false],
   ["cardphoto","5.19","2026-12-06","Keep the original card with a scanned recipe","When a recipe is scanned from a photo, the photo of the original card is kept with it. Admins, and employees you give the new permission “See the photo of the original handwritten card”, get a “📝 Original card” button on the waiting recipe and, once it's released, on the recipe.",false],
-  ["comingup","5.18","2026-12-06","“Coming up” on the home page","About 3 weeks before a holiday, the home page shows “Coming up: Chanukah – in 12 days” with the family's recipes for it – found by name (latkes, donuts, cheesecake…) or, for Pesach, the Pesach category. Admins tap “Choose recipes” to take off what doesn't belong or add any recipe; it's saved for that holiday every year.",false],
+  ["comingup","5.18","2026-12-06","“Coming up” on the home page","About 3 weeks before a holiday, the home page shows “Coming up: Chanukah – in 12 days” with the family's recipes for it – found by name (latkes, donuts, cheesecake…). Pesach recipes show only before Pesach, and before Pesach only Pesach recipes show. Admins tap “Choose recipes” to take off what doesn't belong or add any recipe; it's saved for that holiday every year.",false],
   ["guideoff","5.17","2026-12-06","Kitchen Guide without internet","The Kitchen Guide now opens without internet too: the built-in topics are always there, and your own changes and topics are saved on the phone each time it's opened online.",false],
   ["bigrequest","5.16","2026-12-06","Long recipe requests with a photo always send","A long recipe request with a photo sometimes didn't send. Now the photo is made smaller automatically and a very long text is shortened to fit, so it always goes through.",false],
   ["creditpost","5.15","2026-12-06","Credited people: “it's coming”, and Keep me posted","When you credit someone on a recipe that isn't in the cookbook for everyone yet, they're told it's coming. They can read it (read only, no say in it), and tap “🔔 Keep me posted” to get a notice each time it moves along – being proofread, waiting for approval, in the cookbook. A credited customer can also read a published team-only recipe credited to them.",false],
@@ -2374,7 +2385,7 @@ const HEART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 function card(r){
   const t = temps(r);
   return `<a class="rc${r.cover?" has-img":""}" href="#${r.id}">
-    ${r.cover?`<div class="rc-th" style="background-image:url('${r.cover}')" role="img" aria-label="Photo of ${esc(r.t)}"></div>`:`<div class="rc-th">${icon(r.c==="Pesach"&&r.sec?(SEC_ICON[r.sec]||r.sec):r.c)}</div>`}
+    ${r.cover?`<div class="rc-th" style="background-image:url('${r.cover}')" role="img" aria-label="Photo of ${esc(r.t)}"></div>`:`<div class="rc-th">${icon(isSpecial(r.c)&&r.sec?(SEC_ICON[r.sec]||r.sec):r.c)}</div>`}
     <div class="rc-body">
       <h3>${titleHTML(r)}</h3>
       <div class="rc-meta">${noChip(r)}${(r.sec||!/^pesach$/i.test(r.c)) && (r.sec||r.c).toLowerCase()!==(KIND_LABEL[kindOf(r)]||"").toLowerCase()?`<span class="chip">${esc(r.sec||r.c)}</span>`:""}${kindChip(r)}${addedAt(r)>Date.now()-7*864e5?'<span class="newchip">New</span>':""}<span class="rc-time">${TOOL_IC.clock}${esc(timeShort(r))}</span>${r.serves?`<span class="rc-time">${TOOL_IC.people}${esc(servesText(r).replace(/^Serves /,""))}</span>`:""}${t.length?`<span class="oven">${t[0]}</span>`:""}</div>
@@ -2446,9 +2457,15 @@ function wireToday(){
   const cl=document.getElementById("td-clear"); if(cl) cl.onclick=()=>{ const v=tdStore(); v.items=v.items.filter(i=>!i.done); tdSave(v); redraw(); };
 }
 
-function catTiles(){
+// cattypes: Categories opens on three kinds – All year round, Pesach, Commercial; Pesach and Commercial show their sections
+function typeTiles(main){
+  const L=RECIPES.filter(r=>r.c===main), secs=L.some(r=>r.sec) ? sectionsOf(L) : [];
+  const tile=(href, label, n, ic)=>`<a class="cat" href="${href}"><div class="ic">${icon(ic)}</div><h3>${esc(label)}</h3><span>${n} ${n===1?"recipe":"recipes"}</span></a>`;
+  return tile("#"+slug(main), `All ${main}`, L.length, main) + secs.map(s0=>tile("#"+slug(main)+"--"+secSlug(s0), s0, L.filter(r=>secOf(r)===s0).length, SEC_ICON[s0]||s0)).join("");
+}
+function catTiles(only){
   const d=recentList(864e5).length, w=recentList(7*864e5).length;
-  return `<a class="cat cat-new" href="#recent"><span class="catcode">${w?`${w} new`:"New"}</span><div class="ic">${TOOL_IC.spark}</div><h3>New recipes</h3><span>${d?`${d} added today`:w?`${w} added this week`:"See what's been added"}</span></a>${CATS.map(c=>{const n=RECIPES.filter(r=>inCat(r,c)).length;
+  return `<a class="cat cat-new" href="#recent"><span class="catcode">${w?`${w} new`:"New"}</span><div class="ic">${TOOL_IC.spark}</div><h3>New recipes</h3><span>${d?`${d} added today`:w?`${w} added this week`:"See what's been added"}</span></a>${CATS.filter(c=>!only || only(c)).map(c=>{const n=RECIPES.filter(r=>inCat(r,c)).length;
     return `<a class="cat" href="#${slug(c)}">${catPrefix(c)?`<span class="catcode" title="Recipe codes start with ${catPrefix(c)}">${catPrefix(c)}</span>`:""}<div class="ic">${icon(c)}</div><h3>${esc(c)}</h3><span>${n} ${n===1?"recipe":"recipes"}</span></a>`}).join("")}`;
 }
 const DL_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
@@ -2456,10 +2473,15 @@ function categoriesPage(){
   app.innerHTML = `<section class="wrap">
     ${feat("labels")?`<a class="btn find-btn" href="#find">🔎 Find by meal &amp; type</a>`:""}
     <div class="section-head" style="margin-top:26px"><h2>Categories</h2><p>${feat("nocount") ? "Every family recipe, by category" : `${RECIPES.length} recipes in ${CATS.length} categories`}</p></div>
-    <div class="cats rows" style="padding-bottom:18px">${catTiles()}</div>
+    ${feat("cattypes") ? (()=>{ const kinds=[["year","All year round"],["pesach","Pesach"], ...(CATS.some(c=>isCommercial(c))?[["commercial","Commercial"]]:[]), ...(feat("holidaypick")&&feat("comingup")?[["holidays","Holidays"]]:[])];
+        let t=store("gk-cattype")||"year"; if(!kinds.some(k=>k[0]===t)) t="year";
+        return `<div class="cat-kinds" role="tablist">${kinds.map(([k,l])=>`<button type="button" role="tab" class="chip${t===k?" on":""}" aria-selected="${t===k}" data-cattype="${k}">${l}</button>`).join("")}</div>
+          <div class="cats rows" style="padding-bottom:18px">${t==="year" ? catTiles(c=>!isSpecial(c)) : t==="holidays" ? holidayTiles() : typeTiles(t==="pesach"?"Pesach":"Commercial")}</div>`; })()
+      : `<div class="cats rows" style="padding-bottom:18px">${catTiles()}</div>`}
     <div class="home-foot" style="margin-bottom:32px"><button class="btn" id="dl-book" type="button"${isPublic()?" hidden":""}>${DL_IC}Download the whole cookbook</button></div>
   </section>`;
   const db0=document.getElementById("dl-book"); if(db0) db0.onclick=()=>downloadBook(CATS.filter(c=>RECIPES.some(r=>r.c===c)), db0);
+  app.querySelectorAll("[data-cattype]").forEach(b=>b.onclick=()=>{ store("gk-cattype", b.dataset.cattype); categoriesPage(); });
 }
 // Members from before emails: an optional, dismissable invitation to add one
 function emailNudge(){
@@ -2491,7 +2513,9 @@ function comingUpNext(){
 function comingUpList(h){
   const P=(COMING_PICKS&&COMING_PICKS[h.key])||{}, add=P.add||[], drop=new Set(P.drop||[]);
   const hit=r=>{ const t=(r.t||"").toLowerCase(); return (h.cat && (r.c===h.cat || (r.also||[]).includes(h.cat))) || h.words.some(w=>new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).test(t)); };
-  const auto=RECIPES.filter(r=>!drop.has(r.id) && hit(r)), picked=add.map(id=>RECIPES.find(r=>r.id===id)).filter(Boolean);
+  // Pesach recipes only before Pesach – and before Pesach only Pesach recipes; year-round and Commercial recipes for the others
+  const fits=r=>h.cat ? isPesach(r.c) : !isPesach(r.c);
+  const auto=RECIPES.filter(r=>!drop.has(r.id) && fits(r) && hit(r)), picked=add.map(id=>RECIPES.find(r=>r.id===id)).filter(r=>r && fits(r));
   return [...picked, ...auto.filter(r=>!add.includes(r.id))];
 }
 async function comingUpLoad(){ if(COMING_PICKS || !db || offline) return; try{ const s=await db.collection("meta").doc("comingup").get(); COMING_PICKS=(s.exists&&s.data().picks)||{}; }catch(e){ COMING_PICKS={}; } }
@@ -2501,11 +2525,49 @@ function comingUpHTML(){
   const h=comingUpNext(); if(!h) return "";
   const L=comingUpList(h); if(!L.length && !isAdmin()) return "";
   const when = h.days===0 ? "today" : h.days===1 ? "tomorrow" : `in ${h.days} days`;
-  return `<div class="section-head coming"><h2>Coming up: ${esc(h.name)}</h2><p>${when}${isAdmin()&&!viewingAs()?` · <button type="button" class="link" id="cu-edit">Choose recipes</button>`:""}</p></div>
-    ${L.length?`<div class="grid">${L.slice(0,8).map(card).join("")}</div>`:`<p class="hint">No recipes for ${esc(h.name)} yet. Tap “Choose recipes” to add some.</p>`}
+  return `<div class="section-head coming"><h2>Coming up: ${esc(h.name)}</h2><p>${when}${mayHolidays()&&!viewingAs()?` · <button type="button" class="link" id="cu-edit">Choose recipes</button>`:""}</p></div>
+    ${L.length?`<div class="grid">${(feat("holidaypick") && comingUpHTML.all ? L : L.slice(0, feat("holidaypick") ? 4 : 8)).map(card).join("")}</div>
+      ${feat("holidaypick") && L.length>4 ? `<div class="row"><button type="button" class="btn" id="cu-all">${comingUpHTML.all ? "Show fewer" : `Show all ${L.length}`}</button></div>` : ""}`:`<p class="hint">No recipes for ${esc(h.name)} yet. Tap “Choose recipes” to add some.</p>`}
     <div id="cu-panel"></div>`;
 }
+const mayHolidays = () => isAdmin() || (feat("holidaypick") && may("holidays"));
+// holidaypick: Categories → Holidays: a tile for each holiday (not Pesach – Pesach stays its own) with its recipes;
+// the recipes keep their own category and number, this is only another way to find them
+function holidayTiles(){
+  if(!COMING_PICKS){ comingUpLoad().then(()=>{ if(location.hash==="#categories") categoriesPage(); }); }
+  return COMING.map(h=>{
+    if(h.cat){ const n=RECIPES.filter(r=>isPesach(r.c)).length;   // Pesach keeps its own button; this tile opens the same Pesach section
+      return `<a class="cat" href="#${slug("Pesach")}"><div class="ic">${icon("Pesach")}</div><h3>Pesach</h3><span>${n} ${n===1?"recipe":"recipes"} · its own section</span></a>`; }
+    const n=comingUpList(h).length;
+    return `<a class="cat" href="#hol-${h.key}"><div class="ic">${icon("Desserts")}</div><h3>${esc(h.name)}</h3><span>${n} ${n===1?"recipe":"recipes"}</span></a>`; }).join("");
+}
+async function holidayPage(key){
+  const h=COMING.find(x=>x.key===key && !x.cat); if(!h){ location.hash="categories"; return; }
+  await comingUpLoad(); const L=comingUpList(h);
+  app.innerHTML=`<section class="wrap"><a class="back" href="#categories">← Holidays</a>
+    <div class="section-head"><h2>${esc(h.name)}</h2><p>${L.length} ${L.length===1?"recipe":"recipes"}${mayHolidays()&&!viewingAs()?" · change them with 🕎 Holidays on a recipe":""}</p></div>
+    ${L.length ? `<div class="grid">${L.map(card).join("")}</div>` : `<p class="hint">No recipes for ${esc(h.name)} yet.</p>`}</section>`;
+}
+// holidaypick: on a recipe, an admin (or an employee allowed to) sees which holidays' “Coming up” it's in, and adds it to or takes it off any of them
+async function holidayBox(r, btn){
+  const old=document.getElementById("hol-box"); if(old){ old.remove(); return; }
+  await comingUpLoad();
+  const box=document.createElement("div"); box.id="hol-box"; box.className="panel-a";
+  const fits=h=>h.cat ? isPesach(r.c) : !isPesach(r.c);
+  const draw=()=>{ const Hs=COMING.filter(fits);
+    box.innerHTML=`<b>Show this recipe in “Coming up” before:</b>
+      ${Hs.length ? Hs.map(h=>`<label class="pub-row"><input type="checkbox" data-hol="${h.key}" ${comingUpList(h).some(x=>x.id===r.id)?"checked":""}><span>${esc(h.name)}</span></label>`).join("")
+        : `<p class="hint">No holidays to choose.</p>`}
+      <p class="hint">${isPesach(r.c) ? "Pesach recipes can only show before Pesach." : "Tick as many as you like. Each ticked one shows on the home page about 3 weeks before that holiday, every year."}</p>`;
+    box.querySelectorAll("[data-hol]").forEach(c=>c.onchange=async()=>{ const h=COMING.find(x=>x.key===c.dataset.hol), P=Object.assign({add:[], drop:[]}, (COMING_PICKS||{})[h.key]||{});
+      P.add=P.add.filter(y=>y!==r.id); P.drop=P.drop.filter(y=>y!==r.id); if(c.checked) P.add.push(r.id); else P.drop.push(r.id);
+      COMING_PICKS=Object.assign({}, COMING_PICKS||{}, {[h.key]:P});
+      try{ await db.collection("meta").doc("comingup").set({picks:COMING_PICKS}); toast(c.checked?`Shows before ${h.name}`:`Not before ${h.name}`); }catch(e){ toast("Couldn't save. Check your connection."); }
+      draw(); }); };
+  draw(); (btn.closest(".tools")||btn.parentNode).after(box);
+}
 function wireComingUp(){
+  const all=document.getElementById("cu-all"); if(all) all.onclick=()=>{ comingUpHTML.all=!comingUpHTML.all; route(); };
   const b=document.getElementById("cu-edit"); if(!b) return;
   b.onclick=()=>{ const h=comingUpNext(), box=document.getElementById("cu-panel"); if(!h||!box) return;
     const draw=()=>{ const L=comingUpList(h);
@@ -2518,7 +2580,7 @@ function wireComingUp(){
       box.querySelectorAll("[data-cuoff]").forEach(x=>x.onclick=()=>{ const P=cur(), id=x.dataset.cuoff; P.add=P.add.filter(y=>y!==id); if(!P.drop.includes(id)) P.drop.push(id); save(P); });
       const inp=box.querySelector("#cu-add"), hits=box.querySelector("#cu-hits");
       inp.oninput=()=>{ const q=inp.value.trim().toLowerCase(); if(q.length<2){ hits.innerHTML=""; return; }
-        const on=new Set(comingUpList(h).map(r=>r.id)), R=RECIPES.filter(r=>!on.has(r.id) && (r.t||"").toLowerCase().includes(q)).slice(0,8);
+        const on=new Set(comingUpList(h).map(r=>r.id)), R=RECIPES.filter(r=>!on.has(r.id) && (h.cat ? isPesach(r.c) : !isPesach(r.c)) && (r.t||"").toLowerCase().includes(q)).slice(0,8);
         hits.innerHTML=R.map(r=>`<button type="button" class="chip" data-cuadd="${esc(r.id)}">+ ${esc(r.t)}</button>`).join("") || `<p class="hint">No recipe with that name.</p>`;
         hits.querySelectorAll("[data-cuadd]").forEach(x=>x.onclick=()=>{ const P=cur(), id=x.dataset.cuadd; P.drop=P.drop.filter(y=>y!==id); if(!P.add.includes(id)) P.add.push(id); save(P); }); };
       box.querySelector("#cu-done").onclick=()=>{ box.innerHTML=""; route(); };
@@ -2628,7 +2690,8 @@ function sortedCards(list, mode, emptyHTML){
 const SEC_ORDER = ["Family recipes","Cakes & Frostings","Fish","Soups & Accompaniments","Meat","Side Dishes, Vegetables & Salads","Kugel","Milchig","Drinks & Desserts","Miscellaneous"];
 const secOf = r => r.sec || "Family recipes";
 // multicat: a recipe can also be in other categories (r.also); its main category (r.c) gives its item number
-const alsoOf = r => feat("multicat") && Array.isArray(r.also) ? r.also : [];
+// pesachonly: Pesach (and Commercial) recipes stay only in their own category – never in the year-round ones
+const alsoOf = r => feat("multicat") && Array.isArray(r.also) && !(feat("pesachonly") && isSpecial(r.c)) ? r.also : [];
 const inCat = (r, c) => r.c===c || alsoOf(r).includes(c);
 function sectionsOf(list){
   const names=[...new Set(list.map(secOf))];
@@ -2901,7 +2964,7 @@ function recipe(r){
   if(mayCards()) cardIdForRecipe(r.id).then(cid=>{ const sl=document.getElementById("card-slot"); if(sl && sl.dataset.rid===r.id && cid) sl.innerHTML=cardBtnHTML(cid); });
   app.innerHTML = `
   <div class="wrap">
-    <a class="back" href="#${slug(r.c)}${r.sec&&r.c==="Pesach"?"--"+secSlug(r.sec):""}">← ${esc(r.c)}${r.sec&&r.c==="Pesach"?" · "+esc(r.sec):""}</a>
+    <a class="back" href="#${slug(r.c)}${r.sec&&isSpecial(r.c)?"--"+secSlug(r.sec):""}">← ${esc(r.c)}${r.sec&&isSpecial(r.c)?" · "+esc(r.sec):""}</a>
     <section class="rhead"><div class="tilestripe"></div>
       <button type="button" class="rmore-btn" id="rmore" aria-haspopup="true" aria-expanded="false" aria-controls="rmenu" title="More options" aria-label="More options for this recipe"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg></button>
       ${noChip(r)}${/^pesach$/i.test(r.c)?"":`<span class="chip">${esc(r.c)}</span>`}${alsoOf(r).map(c=>`<a class="chip chip-also" href="#${slug(c)}">${esc(c)}</a>`).join("")}${r.sec?`<span class="chip">${esc(r.sec)}</span>`:""}${kindChip(r)}
@@ -2934,6 +2997,7 @@ function recipe(r){
         ${isTeam()&&feat("history")&&!offline?`<a class="btn" href="#history-${esc(r.id)}">🕘 History – who changed what</a>`:""}
         ${isTeam()&&!offline?`<button class="btn" id="askteam-btn" type="button">${TOOL_IC.ask.replace('<svg','<svg width="16" height="16" style="vertical-align:-3px;margin-right:6px"')}Ask the team about this</button>`:""}
         ${(isAdmin()||may("moverec"))&&recipesOnline&&!offline?`<button class="btn" id="mv-btn" type="button">Move to another category</button>`:""}
+        ${feat("holidaypick")&&feat("comingup")&&mayHolidays()&&!viewingAs()&&!offline?`<button class="btn" id="hol-btn" type="button">🕎 Holidays</button>`:""}
         ${undoableMove(r)?`<button class="btn" id="unmv-btn" type="button">↩ Undo the last move – back to ${esc(undoableMove(r).from)}</button>`:""}
         ${myRole()==="employee"&&!may("moverec")&&recipesOnline&&!offline?(myMoveAsk(r.id)?`<span class="btn pub-state" aria-disabled="true">Asked to move to ${esc(myMoveAsk(r.id).to)} ✓</span>`:`<button class="btn" id="mv-btn" type="button">Ask to move to another category</button>`):""}
         ${isPriv(r)&&realOwner()&&!viewingAs()&&recipesOnline&&!offline&&!r.rv&&!pubVisible(r)?`<button class="btn" id="privex-btn" type="button">🌐 Make public anyway (an exception to Private)</button>`:""}
@@ -3042,6 +3106,7 @@ function recipe(r){
     toast(on ? "Screen stays on while you cook. Tap a step when it's done." : "Tap a step when it's done.");
   };
   const mvb=document.getElementById("mv-btn"); if(mvb) mvb.onclick=e=>moveBox(r, e.currentTarget);
+  const hob=document.getElementById("hol-btn"); if(hob) hob.onclick=e=>holidayBox(r, e.currentTarget);
   const umb=document.getElementById("unmv-btn"); if(umb) umb.onclick=async()=>{ umb.disabled=true;
     try{ if(await undoMove(r)) toast(`Undone – back in ${r.c}${r.sec?" · "+r.sec:""} as ${codeOf(r)}`); recipe(r); }catch(x){ umb.disabled=false; toast("Couldn't undo. Check your connection."); } };
   rateBox(r);
@@ -4718,7 +4783,7 @@ function todayMenuLine(){
 
 /* ---------- moving recipes to another category (admins; employees only if allowed) ---------- */
 async function moveRecipes(ids, cat, sec){
-  sec = cat==="Pesach" ? (sec||"").trim() : "";
+  sec = isSpecial(cat) ? (sec||"").trim() : "";
   let n=0;
   for(const id of ids){ const r=RECIPES.find(x=>x.id===id); if(!r || (r.c===cat && (r.sec||"")===sec)) continue;
     const code=nextCode(cat, sec), history=[...(r.history||[]), Object.assign({a:"moved", by:myName(), at:Date.now(), from:r.c+(r.sec?" · "+r.sec:"")}, feat("undomove")?{fromC:r.c, fromSec:r.sec||"", fromCode:r.code||"", to:cat, toSec:sec}:{})].slice(-12), oldCodes=freeCode(r, code);
@@ -4749,20 +4814,22 @@ function toastUndo(t, fn){
   el.appendChild(b); el.classList.add("act"); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show","act"),8000);
 }
 function moveCatOptions(cur){ return [...new Set([...CATS, ...ORDER])].sort(byName).map(c=>`<option ${c===cur?"selected":""}>${esc(c)}</option>`).join(""); }
-function moveSecField(id, cat){ const secs=sectionsOf(RECIPES.filter(r=>r.c==="Pesach"));
-  return `<label class="mv-sec" ${cat==="Pesach"?"":"hidden"}>Section <input id="${id}" list="${id}-l" type="text" maxlength="40" placeholder="e.g. Kugel"><datalist id="${id}-l">${secs.map(s=>`<option value="${esc(s)}">`).join("")}</datalist></label>`; }
+function moveSecField(id, cat){ const secs=sectionsOf(RECIPES.filter(r=>isSpecial(cat) ? r.c===cat : isPesach(r.c)));
+  return `<label class="mv-sec" ${isSpecial(cat)?"":"hidden"}>Section <input id="${id}" list="${id}-l" type="text" maxlength="40" placeholder="e.g. Kugel"><datalist id="${id}-l">${secs.map(s=>`<option value="${esc(s)}">`).join("")}</datalist></label>`; }
 // multicat: a category added anywhere is saved at once (meta/codes "added"), so every category list has it
 function rememberCat(name){
   name=String(name||"").trim(); if(!feat("multicat") || !name || !db || offline || CATS.includes(name)) return;
-  const map=JSON.parse(JSON.stringify(CODEMAP)); if(!isPesach(name)) codeLetter(name, map);
+  const map=JSON.parse(JSON.stringify(CODEMAP)); if(!isSpecial(name)) codeLetter(name, map);
   map.added=[...new Set([...(map.added||[]), name])]; CODEMAP=map; store("gk-codemap", CODEMAP);
   if(isAdmin()||may("review")||may("moverec")) db.collection("meta").doc("codes").set(map).catch(()=>{});
   setRecipes(RAW_RECIPES);
 }
 // Pesach and the year-round categories don't mix in “Also in”
 // pesachalso: a Pesach recipe can also be in a year-round category; a year-round recipe still never goes in Pesach
-const alsoChoices = main => CATS.filter(c=>c!==main && (isPesach(c)===isPesach(main) || (feat("pesachalso") && isPesach(main) && !isPesach(c))));
-const alsoHidden = c => isPesach(c) && !feat("pesachalso");
+// commercial: a Commercial recipe stays only in Commercial (and its sections) – no “Also in”
+const isCommercial = c => feat("commercial") && /^commercial$/i.test(c||"");
+const alsoChoices = main => isCommercial(main) || (feat("pesachonly") && isSpecial(main)) ? [] : CATS.filter(c=>c!==main && (isSpecial(c)===isSpecial(main) && !isSpecial(c) || (feat("pesachalso") && isSpecial(main) && !isSpecial(c))));
+const alsoHidden = c => isCommercial(c) || (isSpecial(c) && (!feat("pesachalso") || feat("pesachonly")));
 // addcat: “+ Add a new category…” at the end of a category dropdown; typing a name adds it and chooses it
 const addCatOpt = () => feat("addcat") ? `<option value="__new">+ Add a new category…</option>` : "";
 function wireNewCat(sel){
@@ -4801,7 +4868,7 @@ function newCatPage(){
     if(have && CATS.includes(have)){ toast(`${have} is already a category`); location.hash=slug(have); return; }
     const btn=F.querySelector(".primary"); btn.disabled=true;
     const map=JSON.parse(JSON.stringify(CODEMAP)); const name=have||n;
-    if(!isPesach(name)) codeLetter(name, map);
+    if(!isSpecial(name)) codeLetter(name, map);
     map.added=[...new Set([...(map.added||[]), name])];
     try{ await db.collection("meta").doc("codes").set(map); CODEMAP=map; store("gk-codemap", CODEMAP); setRecipes(RAW_RECIPES); toast(`Category “${name}” added`); location.hash=slug(name); }
     catch(x){ btn.disabled=false; err.textContent="Couldn't save. Check your connection."; err.hidden=false; } };
@@ -4823,7 +4890,12 @@ function movePage(c){
   const upd=()=>{ const n=sel().length; go.disabled=!n; go.textContent=n?`Move ${n}`:"Move"; document.getElementById("mv-n").textContent = n ? `${n} ${n===1?"recipe":"recipes"} will move to ${cs.value}.` : "Tick the recipes to move. They get a new code in their new category."; };
   app.querySelectorAll("[data-mv]").forEach(x=>x.onchange=upd);
   document.getElementById("mv-all").onchange=e=>{ app.querySelectorAll("[data-mv]").forEach(x=>x.checked=e.target.checked); upd(); };
-  cs.onchange=()=>{ app.querySelector(".mv-sec").hidden = cs.value!=="Pesach"; upd(); };
+  cs.onchange=()=>{ app.querySelector(".mv-sec").hidden = !isSpecial(cs.value);
+    // commercial: recipes go into Commercial one by one – no “All in …” for it
+    const ma=document.getElementById("mv-all"), manual=feat("commercial") && /^commercial$/i.test(cs.value);
+    if(ma){ ma.disabled=manual; if(manual && ma.checked){ ma.checked=false; app.querySelectorAll("[data-mv]").forEach(x=>x.checked=false); }
+      ma.closest("label").title = manual ? "Tick each recipe you want in Commercial" : ""; }
+    upd(); };
   go.onclick=async()=>{ const ids=sel(); if(!ids.length) return; go.disabled=true; go.textContent="Moving…";
     try{ const from=c, n=await moveRecipes(ids, cs.value, (document.getElementById("mv-sec")||{}).value);
       toastUndo(`${n} ${n===1?"recipe":"recipes"} moved to ${cs.value}`, async()=>{ const k=await undoMoves(ids); toast(`Undone – ${k} ${k===1?"recipe":"recipes"} back in ${from}`); location.hash=slug(from); });
@@ -4842,10 +4914,10 @@ function moveBox(r, btn){
   btn.closest(".tools").after(box);
   const cs=document.getElementById("mv1-cat"); if(r.sec) document.getElementById("mv1-sec").value=r.sec;
   wireNewCat(cs);
-  cs.onchange=()=>{ box.querySelector(".mv-sec").hidden = cs.value!=="Pesach"; };
+  cs.onchange=()=>{ box.querySelector(".mv-sec").hidden = !isSpecial(cs.value); };
   document.getElementById("mv1-no").onclick=()=>box.remove();
   document.getElementById("mv1-go").onclick=async e=>{ e.target.disabled=true;
-    if(ask){ const to=cs.value, sec=to==="Pesach"?((document.getElementById("mv1-sec")||{}).value||"").trim().slice(0,40):"";
+    if(ask){ const to=cs.value, sec=isSpecial(to)?((document.getElementById("mv1-sec")||{}).value||"").trim().slice(0,40):"";
       if(to===r.c && sec===(r.sec||"")){ e.target.disabled=false; toast("It's already there"); return; }
       try{ await requestMove(r, to, sec); box.remove(); toast("Sent to the admins"); recipe(r); }catch(err){ e.target.disabled=false; toast("Couldn't send. Check your connection."); }
       return; }
@@ -5369,7 +5441,7 @@ function setRecipes(list){
   const hide = feat("nk") && feat("nkhide");
   NK = feat("nk") ? sortRecipes(list.filter(r=>r.rv==="kosher")) : [];
   RECIPES = sortRecipes(hide ? list.filter(r=>r.rv!=="kosher") : list);
-  CATS = [...new Set([...ORDER.filter(c=>RECIPES.some(r=>r.c===c) || ALWAYS_SHOW.includes(c)), ...RECIPES.map(r=>r.c), ...RECIPES.flatMap(alsoOf), ...(feat("addcat")&&!isPublic()?(CODEMAP.added||[]):[])])].sort(byName);
+  CATS = [...new Set([...ORDER.filter(c=>RECIPES.some(r=>r.c===c) || ALWAYS_SHOW.includes(c)), ...(feat("commercial")&&!isPublic()?["Commercial"]:[]), ...RECIPES.map(r=>r.c), ...RECIPES.flatMap(alsoOf), ...(feat("addcat")&&!isPublic()?(CODEMAP.added||[]):[])])].sort(byName);
 }
 (function(){ const c=store("gk-recipes"); if(c && c.length) setRecipes(c); })();
 // photopub: every dish photo carries its recipe's public setting (pub), so customers can be given only the photos of
@@ -5613,7 +5685,7 @@ function editor(r, cat, sub, draft){
       const af=F.querySelector(".ed-also-f"); if(af){ af.hidden = alsoHidden(sel.value); if(af.hidden) F.querySelectorAll("#ed-also input").forEach(x=>x.checked=false); } };
     const alsoAdd=F.querySelector("#ed-also-add"); if(alsoAdd){ const ai=F.querySelector("#ed-also-new");
       const addIt=()=>{ let v=ai.value.trim().replace(/\s+/g," ").replace(/[\/]/g,""); if(v.length<2){ toast("Type a category name"); return; } v=v[0].toUpperCase()+v.slice(1);
-        if(isPesach(v)){ toast("Pesach stays separate from the year-round categories"); return; }
+        if(isSpecial(v)){ toast(`${v} stays separate from the year-round categories`); return; }
         const known=CATS.find(x=>x.toLowerCase()===v.toLowerCase()); if(known) v=known; else rememberCat(v);
         const have=[...F.querySelectorAll("#ed-also input[type=checkbox]")].find(x=>x.value.toLowerCase()===v.toLowerCase());
         if(have){ have.checked=true; } else { const l=document.createElement("label"); l.className="also-c"; l.innerHTML=`<input type="checkbox" checked><span></span>`; l.querySelector("input").value=v; l.querySelector("span").textContent=v; ai.parentElement.before(l); }
@@ -5743,7 +5815,7 @@ function editor(r, cat, sub, draft){
       let c = sel.value==="__new" ? cn.value.trim() : sel.value;
       if(!t) return fail("Enter the recipe name.");
       if(!c) return fail("Choose a category, or type a new category name.");
-      const also = feat("multicat") && F.querySelector("#ed-also") ? (alsoHidden(c) ? [] : [...new Set([...F.querySelectorAll("#ed-also input[type=checkbox]:checked")].map(x=>x.value))].filter(x=>x && x!==c && !isPesach(x)).slice(0,12)) : undefined;
+      const also = feat("multicat") && F.querySelector("#ed-also") ? (alsoHidden(c) ? [] : [...new Set([...F.querySelectorAll("#ed-also input[type=checkbox]:checked")].map(x=>x.value))].filter(x=>x && x!==c && !isSpecial(x)).slice(0,12)) : undefined;
       rememberCat(c); (also||[]).forEach(rememberCat);   // a new category is in the whole system at once, even while the recipe waits in an inbox
       const s = secs.map(x=>[x.ing?1:0, x.h.trim(), x.items.split("\n").map(l=>l.trim()).filter(Boolean)]).filter(x=>x[2].length);
       if(!s.length) return fail("Add at least one ingredient or step.");
@@ -7263,7 +7335,7 @@ function localParse(text, fileCat){
     if(!bullet && feat("catline")){ const cm=text.match(/^categor(?:y|ies)\s*:\s*(.{2,60})$/i);
       if(cm){ const fix=w=>{ w=w.trim().replace(/[.:]+$/,""); return CATS.find(c=>c.toLowerCase()===w.toLowerCase())||w.replace(/\b\p{L}/gu,x=>x.toUpperCase()); };
         const parts=feat("pesachalso") ? cm[1].split(/\s*,\s*/).filter(Boolean).map(fix) : [fix(cm[1])];
-        lineCat=parts[0]; lineAlso=parts.slice(1).filter(x=>x!==lineCat && !isPesach(x) && (isPesach(lineCat) || !isPesach(x))); cur=null; continue; } }
+        lineCat=parts[0]; lineAlso=isCommercial(lineCat) || (feat("pesachonly") && isSpecial(lineCat)) ? [] : parts.slice(1).filter(x=>x!==lineCat && !isSpecial(x)); cur=null; continue; } }
     if(!bullet){
       const n=norm(text), nn=ALIAS[n]||n;
       if(want.length){
@@ -7869,7 +7941,7 @@ function importList(drafts, cat){
     try{
       for(const li of rows){
         const d=Object.assign({}, drafts[+li.dataset.i], {c: li.querySelector(".imp-cat").value});
-        if(d.also) d.also = feat("pesachalso") && isPesach(d.c) ? d.also.filter(x=>x!==d.c && !isPesach(x)) : d.also.filter(x=>x!==d.c && !isPesach(x));
+        if(d.also) d.also = isCommercial(d.c) || (feat("pesachonly") && isSpecial(d.c)) ? [] : d.also.filter(x=>x!==d.c && !isSpecial(x));
         rememberCat(d.c); (d.also||[]).forEach(rememberCat);
         btn.textContent=`Sending… ${done+1} of ${rows.length}`;
         { const doc=toDoc(Object.assign({}, d, {ord:0})), cardId=await saveScanCard();
@@ -8052,7 +8124,7 @@ function scaleWords(s, x){
 }
 function servesText(r, x){
   x = x||1; let s=(r.serves||"").trim(), guess=false;
-  if(!s){ s=SERVES_GUESS[r.sec&&r.c==="Pesach"?"Pesach":r.c]||""; guess=!!s; }
+  if(!s){ s=SERVES_GUESS[r.sec&&isPesach(r.c)?"Pesach":r.c]||""; guess=!!s; }
   if(!s || /^(as much|1 egg per)/i.test(s)) return s;
   if(/^\d[\d\s½¼¾⅓⅔–-]*$/.test(s)) return `Serves ${guess?"about ":""}${scaleWords(s, x)}`;
   return guess && !/about/i.test(s) ? scaleWords(s.replace(/^Makes /,"Makes about "), x) : scaleWords(s, x);
@@ -9306,7 +9378,7 @@ document.addEventListener("visibilitychange",()=>{ if(document.visibilityState!=
 /* ---------- bottom tab bar ---------- */
 function setNav(){
   const h=decodeURIComponent(location.hash.slice(1));
-  const k = !h ? (q.value.trim() ? "" : "home") : (h==="categories"||h==="recent"||h.startsWith("recent-")||/^c-/.test(h)) ? "cats" : h==="grocery" ? "grocery" : /^timers/.test(h) ? "timers" : h==="profile" ? "me" : /^(plan|menus$|menu-)/.test(h) ? "plan" : "";
+  const k = !h ? (q.value.trim() ? "" : "home") : (h==="categories"||h==="recent"||h.startsWith("recent-")||/^c-/.test(h)||h.startsWith("hol-")) ? "cats" : h==="grocery" ? "grocery" : /^timers/.test(h) ? "timers" : h==="profile" ? "me" : /^(plan|menus$|menu-)/.test(h) ? "plan" : "";
   document.querySelectorAll("#tabbar [data-nav]").forEach(a=>{ if(a.dataset.nav===k) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
 }
 // Go back one screen: to the page you came from in the app, or home if there is none
@@ -9431,6 +9503,7 @@ function routePage(){
   if(h==="recent" || h.startsWith("recent-")){ q.value=""; recentPage(h.slice(7) || store("gk-recent")); window.scrollTo(0,0); return; }
   if(h==="convert" || h.startsWith("convert-")){ q.value=""; calcPage(h.slice(8)); window.scrollTo(0,0); return; }
   if(h==="grocery"){ q.value=""; groceryPage(); window.scrollTo(0,0); return; }
+  if(h.startsWith("hol-") && feat("holidaypick")){ q.value=""; holidayPage(h.slice(4)); window.scrollTo(0,0); return; }
   if(h==="categories"){ q.value=""; categoriesPage(); window.scrollTo(0,0); return; }
   if(h.startsWith("move-") && (isAdmin()||may("moverec"))){ const mc=CATS.find(x=>slug(x)==="c-"+h.slice(5)); if(mc){ q.value=""; movePage(mc); window.scrollTo(0,0); return; } }
   if(h==="ratings" && may("ratings")){ q.value=""; ratingsPage(); window.scrollTo(0,0); return; }

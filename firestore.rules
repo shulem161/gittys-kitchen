@@ -298,7 +298,7 @@ service cloud.firestore {
     // 5.18 comingup: recipes an admin added to or took off a holiday's “Coming up” row
     match /meta/comingup {
       allow get: if approvedMember();
-      allow write: if isAdmin() && request.resource.data.keys().hasOnly(['picks']) && request.resource.data.picks is map;
+      allow write: if (isAdmin() || extra('holidays')) && request.resource.data.keys().hasOnly(['picks']) && request.resource.data.picks is map;   // 5.25: or an employee allowed to
     }
     match /meta/menunames {
       allow get: if approvedMember();

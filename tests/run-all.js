@@ -942,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*108 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 108));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*112 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 112));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 108, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 112, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /107/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /111/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1296,9 +1296,9 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const v = await V.evaluate(() => typeof mayAllSearch === 'function' && mayAllSearch());
       ok('…and it is only for admins', v === false); }
     // Pesach recipes can also be in a year-round category (file: "Category: Pesach, Cakes"); never the other way round
-    { const r = await A.evaluate(() => { const t = 'Contents\nMatzo Torte\t1\nPlain Cake\t2\nOther Cake\t3\n\nCategory: Pesach, Cakes\nMatzo Torte\n6 eggs\n• Bake it.\n\nCategory: Cakes, Pesach\nPlain Cake\n1 cup flour\n• Bake it.\n\nOther Cake\n1 cup sugar\n• Bake it.\n';
+    { const r = await A.evaluate(() => { const kpo = FEAT.pesachonly; FEAT.pesachonly = 'declined'; const t = 'Contents\nMatzo Torte\t1\nPlain Cake\t2\nOther Cake\t3\n\nCategory: Pesach, Cakes\nMatzo Torte\n6 eggs\n• Bake it.\n\nCategory: Cakes, Pesach\nPlain Cake\n1 cup flour\n• Bake it.\n\nOther Cake\n1 cup sugar\n• Bake it.\n';
         const rs = localParse(t, ''); return {a: rs[0].c + '|' + (rs[0].also || []).join(','), b: rs[1].c + '|' + (rs[1].also || []).join(','),
-          ch: alsoChoices('Pesach').includes('Cakes') && !alsoChoices('Cakes').includes('Pesach')}; });
+          ch: alsoChoices('Pesach').includes('Cakes') && !alsoChoices('Cakes').includes('Pesach'), _: (FEAT.pesachonly = kpo)}; });
       ok('a Pesach recipe can also be in a year-round category (from a file too), but a year-round recipe never goes in Pesach', r.a === 'Pesach|Cakes' && r.b === 'Cakes|' && r.ch, r); }
     // An opened dropdown in an inbox stays open when the page redraws itself
     { const r = await A.evaluate(async () => {
@@ -1650,8 +1650,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         // the guide without internet
         store('gk-guide', {offtopic: {t: 'Saved topic', body: 'b'}}); GUIDE_DB = null; offline = true; await guideLoad(); offline = false; out.guide = !!(GUIDE_DB && GUIDE_DB.offtopic); GUIDE_DB = null;
         // Coming up: found by name, taken off by an admin
-        RECIPES.push({id: 'tmp-latke', t: 'Potato Latkes', c: 'Side Dish', s: []}); const h = COMING.find(x => x.key === 'chanukah');
-        COMING_PICKS = {}; out.found = comingUpList(h).some(r => r.id === 'tmp-latke');
+        RECIPES.push({id: 'tmp-latke', t: 'Potato Latkes', c: 'Side Dish', s: []}, {id: 'tmp-plat', t: 'Matzoh Latkes', c: 'Pesach', s: []}); const h = COMING.find(x => x.key === 'chanukah');
+        COMING_PICKS = {}; out.found = comingUpList(h).some(r => r.id === 'tmp-latke') && !comingUpList(h).some(r => r.id === 'tmp-plat');
+        out.pesachOnly = comingUpList(COMING.find(x => x.key === 'pesach')).every(r => isPesach(r.c)); RECIPES.splice(RECIPES.findIndex(r => r.id === 'tmp-plat'), 1);
+        RECIPES.push({id: 'tmp-cdon', t: 'Bakery Donuts', c: 'Commercial', s: []}); const kc = FEAT.commercial; FEAT.commercial = true; out.commercialOk = comingUpList(h).some(r => r.id === 'tmp-cdon'); FEAT.commercial = kc; RECIPES.splice(RECIPES.findIndex(r => r.id === 'tmp-cdon'), 1);
         COMING_PICKS = {chanukah: {drop: ['tmp-latke'], add: []}}; out.dropped = !comingUpList(h).some(r => r.id === 'tmp-latke');
         RECIPES.splice(RECIPES.findIndex(r => r.id === 'tmp-latke'), 1); COMING_PICKS = null;
         // the original card is kept
@@ -1665,9 +1667,36 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       ok('“Keep me posted”: followers hear when a waiting recipe moves along', heard, notes.slice(before).slice(-3));
       ok('a long request\'s photo is made small enough to send', r.big > 110000 && r.small > 0 && r.small < 110000, r);
       ok('the Kitchen Guide opens without internet from the copy saved on the phone', r.guide, r);
-      ok('“Coming up” finds a holiday\'s recipes by name, and an admin can take one off', r.found && r.dropped, r);
+      ok('“Coming up” finds a holiday\'s recipes by name (no Pesach recipes except before Pesach), and an admin can take one off', r.found && r.dropped && r.pesachOnly && r.commercialOk, r);
       ok('the original card of a scan is kept, for admins and people allowed', r.card === 1 && r.mayCards, r);
       ok('quiet times: on in the chosen hours, off otherwise; sunset in New York is about 4:30 pm in December', r.qAll && !r.qNone && r.sunsetH > 21.2 && r.sunsetH < 21.7, r); }
+    // commercial: a category like Pesach – always there, codes start with 3, can also be in a year-round category
+    { const r = await A.evaluate(() => { const k = FEAT.commercial; FEAT.commercial = true; setRecipes(RAW_RECIPES.length ? RAW_RECIPES : RECIPES);
+        const out = {inCats: CATS.includes('Commercial'), pre: catPrefix('Commercial'), alsoC: alsoChoices('Commercial'), alsoCakes: alsoChoices('Cakes'), special: isSpecial('commercial')};
+        FEAT.commercial = k; setRecipes(RAW_RECIPES.length ? RAW_RECIPES : RECIPES); return out; });
+      ok('Commercial is its own type of category: always there for the team, numbers start with 3, its recipes stay only in Commercial', r.inCats && r.pre === '3' && r.special && r.alsoC.length === 0 && !r.alsoCakes.includes('Commercial'), r); }
+    // pesachonly: a Pesach recipe saved also in Cakes shows only under Pesach
+    { const r = await A.evaluate(() => { const k = FEAT.pesachonly; const x = {id: 'tmp-pes', c: 'Pesach', also: ['Cakes'], t: 'Pesach Sponge', s: []};
+        FEAT.pesachonly = true; const on = {cakes: inCat(x, 'Cakes'), pesach: inCat(x, 'Pesach'), choices: alsoChoices('Pesach').length};
+        FEAT.pesachonly = k; return on; });
+      ok('Pesach recipes show only in Pesach, not in a year-round category', !r.cakes && r.pesach && r.choices === 0, r); }
+    // cattypes: Categories has All year round, Pesach and Commercial on top
+    { await A.evaluate(() => store('gk-cattype', 'year')); await A.goto(F + '#categories'); await A.waitForTimeout(500);
+      const year = await A.locator('.cats .cat h3').allInnerTexts(); const tabs = await A.locator('[data-cattype]').allInnerTexts();
+      await A.click('[data-cattype="pesach"]'); await A.waitForTimeout(300); const pes = await A.locator('.cats .cat h3').allInnerTexts();
+      await A.evaluate(() => store('gk-cattype', 'year'));
+      ok('Categories has All year round, Pesach and Commercial; year-round shows no Pesach, Pesach shows its own', tabs.join('|').toLowerCase().startsWith('all year round|pesach') && !year.includes('Pesach') && year.length > 2 && pes[0] === 'All Pesach', {tabs, year: year.slice(0, 5), pes: pes.slice(0, 5)}); }
+    // holidaypick: an admin ticks a recipe's holidays on the recipe page
+    { const rid = await A.evaluate(() => (RECIPES.find(r => !isSpecial(r.c) && !/latke|donut|doughnut/i.test(r.t)) || {}).id);
+      await A.goto(F + '#' + rid); await A.waitForTimeout(600); await A.click('#hol-btn'); await A.waitForTimeout(500);
+      const names = await A.locator('#hol-box [data-hol]').count(); await A.check('#hol-box [data-hol="purim"]'); await A.waitForTimeout(600);
+      const r = await A.evaluate(async rid => { const p = ((await db.collection('meta').doc('comingup').get()).data() || {}).picks || {}; return {inPurim: (p.purim && p.purim.add || []).includes(rid), pes: COMING.filter(h => h.cat).length}; }, rid);
+      ok('on a recipe, an admin chooses the holidays it shows before', names >= 6 && r.inPurim, {names, r}); }
+    { await A.evaluate(() => store('gk-cattype', 'holidays')); await A.goto(F + '#categories'); await A.waitForTimeout(600);
+      const tiles = await A.locator('.cats .cat h3').allInnerTexts(); await A.goto(F + '#hol-purim'); await A.waitForTimeout(600);
+      const codes = await A.evaluate(() => [...document.querySelectorAll('#app .rcard, #app .card, #app a[href^="#r-"]')].length);
+      await A.evaluate(() => store('gk-cattype', 'year'));
+      ok('Categories → Holidays shows each holiday (Pesach opens its own section), and a holiday shows its recipes', tiles.includes('Purim') && tiles.includes('Chanukah') && tiles.includes('Pesach') && codes >= 1, {tiles, codes}); }
     // Menu ideas by meal
     { await A.goto(F + '#menu'); await A.waitForTimeout(500); await A.fill('#mn-q', '');
       const chips = await A.locator('[data-mq]').allTextContents();
@@ -1757,7 +1786,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const lunch = await A.evaluate(() => CATS.includes('Lunchbox') && !RECIPES.some(r => r.c === 'Lunchbox'));
       ok("a new category on a recipe that's still waiting in an inbox is in the category system already", lunch);
       await A.evaluate(async () => { await db.collection('submissions').doc('s-lunch').delete(); });
-      ok('a category added in “Also in” is in every category list right away; Pesach and year-round categories stay separate', opts.includes('Party food') && !alsoOpts.includes('Pesach') && pesachHidden === !(await A.evaluate(() => feat('pesachalso'))), [opts.includes('Party food'), alsoOpts.includes('Pesach'), pesachHidden]); }
+      ok('a category added in “Also in” is in every category list right away; Pesach and year-round categories stay separate', opts.includes('Party food') && !alsoOpts.includes('Pesach') && pesachHidden === (await A.evaluate(() => !feat('pesachalso') || feat('pesachonly'))), [opts.includes('Party food'), alsoOpts.includes('Pesach'), pesachHidden]); }
     // Labels: meal, dish type, dairy/meat/pareve, good for Pesach; find by them; the AI fills them in
     { await A.goto(F + '#r-challah'); await A.waitForTimeout(500); await A.click('#lbl-btn'); await A.waitForTimeout(200);
       await A.locator('#lbl-box input[name=lb-meal][value=breakfast]').check(); await A.locator('#lbl-box input[name=lb-dish][value=bread]').check();
