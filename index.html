@@ -1518,7 +1518,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.30";
+const WEB_VERSION = "5.31";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1619,6 +1619,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["partjoin","5.31","2026-12-09","Combine recipe parts","In the recipe editor, ✕ now removes a part (before, it stopped with an error and nothing changed). When a recipe shows Part 1 and Part 2, a new “Combine into one part” button puts all the ingredients first and all the steps after them, so it becomes one part. Save to keep it.", false],
   ["calories","5.30","2026-12-09","Calories on every recipe","Every recipe shows how many servings it makes and about how many calories are in a serving (at the top), and the calories of the whole recipe (at the bottom). The AI works it out from the ingredients the first time the recipe is opened, and again if the ingredients change. Admins can work out all recipes at once from the bottom of any recipe.", false],
   ["dietmenu","5.29","2026-12-09","Menus for a diet","In Menu ideas (Kitchen tools → Menu ideas & diets) you can pick a diet – low carb, keto, gluten-free, dairy-free, vegetarian, vegan, low fat, low sugar, low salt, Mediterranean, high protein, light, paleo, nut-free – or type any other diet. The AI then makes the menu only from recipes that fit it, and suggests a dish that fits where the cookbook has none. Save it as your menu and it shows the diet in My menus, which also has a “Make a menu for a diet” button.", false],
   ["newbytype","5.28","2026-12-08","New recipes in each tab","In Categories, each tab has its own New recipes tile: All year round shows only new year-round recipes, Pesach only what was just added or moved into Pesach, Commercial only what was just added or moved into Commercial, and Holidays shows the recipes just added to a holiday. The “All Pesach” (and “All Commercial”) tile is gone – the sections are there instead.", false],
@@ -5738,7 +5739,7 @@ function editor(r, cat, sub, draft){
             </div>
             <textarea class="sec-items" rows="${Math.max(4,Math.min(14,s.items.split("\n").length+1))}" placeholder="${s.ing?"2 cups flour\n3 eggs":"Mix the flour and eggs\nBake at 350°F for 30 minutes"}">${esc(s.items)}</textarea>
           </div>`).join("")}</div>
-        <div class="tools"><button type="button" class="btn" data-add="ing">+ Ingredients</button><button type="button" class="btn" data-add="step">+ Method</button></div>
+        <div class="tools"><button type="button" class="btn" data-add="ing">+ Ingredients</button><button type="button" class="btn" data-add="step">+ Method</button>${feat("partjoin") && secs.some((x,i)=>x.ing && secs.slice(0,i).some(y=>!y.ing)) ? `<button type="button" class="btn" id="ed-join" title="Put all the ingredients first, then all the steps">⇲ Combine into one part</button>`:""}</div>
         ${offline||!can("ai")?"":`<div class="ai-box"><div><b>✨ Make it better with AI</b><span>Write the basics in your own words. AI tidies the ingredients and turns your steps into clear, complete instructions: what to do, in what order, the oven heat, the pan and how long. You can undo it.</span></div>
           <div class="row"><button type="button" class="btn solid" id="ed-ai">Make it better</button>${edAiUndo?`<button type="button" class="btn" id="ed-ai-undo">Undo</button>`:""}</div><p class="hint" id="ed-ai-msg" role="status"></p>
           ${feat("aiadd")?`<div class="ai-add"><label for="ed-ai-what"><b>➕ Add something with AI</b><span>Say what to add: a glaze, a topping, a filling, a dairy-free option… AI adds the ingredients and the steps for it.</span></label>
@@ -5789,7 +5790,9 @@ function editor(r, cat, sub, draft){
       (k.also||[]).forEach(v=>{ const x=[...G.querySelectorAll("#ed-also input[type=checkbox]")].find(i=>i.value===v); if(x) x.checked=true; else { const l=document.createElement("label"); l.className="also-c"; l.innerHTML=`<input type="checkbox" checked><span></span>`; l.querySelector("input").value=v; l.querySelector("span").textContent=v; const nb=G.querySelector(".also-new"); if(nb) nb.before(l); } });
       const s2=G.querySelector("#ed-c"); s2.value=k.c; if(k.c==="__new"){ const c2=G.querySelector("#ed-cn"); c2.hidden=false; c2.value=k.cn; } };
     F.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{ sync(); const i=+b.closest(".sec").dataset.i, j=i+(+b.dataset.mv); [secs[i],secs[j]]=[secs[j],secs[i]]; secs.__skip=1; redraw(); });
-    F.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ sync(); secs.splice(+b.closest(".sec").dataset.i,1); redraw(); });
+    F.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ sync(); secs.splice(+b.closest(".sec").dataset.i,1); if(feat("partjoin")) secs.__skip=1; redraw(); });
+    // partjoin: ✕ removes a part (it used to stop with an error), and “Combine into one part” puts all the ingredients first, then all the steps
+    const pj=F.querySelector("#ed-join"); if(pj) pj.onclick=()=>{ sync(); const ing=secs.filter(x=>x.ing), st=secs.filter(x=>!x.ing); secs.splice(0, secs.length, ...ing, ...st); secs.__skip=1; redraw(); toast("Combined into one part. Save to keep it."); };
     F.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{ sync(); secs.push({ing:b.dataset.add==="ing",h:"",items:""}); redraw(); });
     const aib=F.querySelector("#ed-ai");
     if(aib) aib.onclick=async()=>{
