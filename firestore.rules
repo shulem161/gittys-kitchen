@@ -272,6 +272,18 @@ service cloud.firestore {
     }
     // AI menus: each one made, and the 👍/👎 its maker gave it. Everyone signed in may read them (no names inside),
     // so the AI can learn from the whole family; only the maker rates their own.
+    // 5.30 calories: each recipe's servings and calories, worked out by the AI from the ingredients (h = their fingerprint)
+    match /nutrition/{id} {
+      allow read: if signedIn();
+      allow create, update: if approvedMember()
+        && request.resource.data.keys().hasOnly(['serv', 'per', 'total', 'cal', 'h', 'at', 'v'])
+        && request.resource.data.serv is int && request.resource.data.serv >= 1 && request.resource.data.serv <= 500
+        && request.resource.data.total is int && request.resource.data.total >= 0 && request.resource.data.total <= 200000
+        && request.resource.data.cal is int && request.resource.data.cal >= 0 && request.resource.data.cal <= 200000
+        && request.resource.data.per is string && request.resource.data.per.size() <= 20
+        && request.resource.data.h is string && request.resource.data.h.size() <= 20;
+      allow delete: if isAdmin();
+    }
     match /menuideas/{id} {
       allow read: if approvedMember();
       // an AI menu starts unrated; a menu someone made themselves (src own) counts as liked

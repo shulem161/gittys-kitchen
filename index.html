@@ -310,6 +310,9 @@ body.cb-open{overflow:hidden}
 .g-hvbox input{width:100px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
 .g-hvbox select{width:auto;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
 .mn-quick{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
+.mn-diet{border:0;padding:0;margin:0 0 12px}.mn-diet legend{font-weight:700;margin-bottom:8px}.mn-diet .mn-quick{margin:0 0 8px}.mn-diet label.chip{cursor:pointer}
+.mn-dietline{margin:4px 0 8px}
+.cal-line{margin:18px 0}.cal-box{border:1px solid var(--line,#e3e6ee);border-radius:14px;padding:12px 16px;background:var(--card,#fff)}.cal-box p{margin:6px 0 0}
 .mn-courses{border:0;padding:0;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px 16px}
 .mn-courses legend{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px;padding:0}
 .mn-only{display:flex;gap:8px;align-items:center;margin-bottom:12px;font-size:15px}
@@ -1515,7 +1518,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.28";
+const WEB_VERSION = "5.30";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1616,6 +1619,8 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["calories","5.30","2026-12-09","Calories on every recipe","Every recipe shows how many servings it makes and about how many calories are in a serving (at the top), and the calories of the whole recipe (at the bottom). The AI works it out from the ingredients the first time the recipe is opened, and again if the ingredients change. Admins can work out all recipes at once from the bottom of any recipe.", false],
+  ["dietmenu","5.29","2026-12-09","Menus for a diet","In Menu ideas (Kitchen tools → Menu ideas & diets) you can pick a diet – low carb, keto, gluten-free, dairy-free, vegetarian, vegan, low fat, low sugar, low salt, Mediterranean, high protein, light, paleo, nut-free – or type any other diet. The AI then makes the menu only from recipes that fit it, and suggests a dish that fits where the cookbook has none. Save it as your menu and it shows the diet in My menus, which also has a “Make a menu for a diet” button.", false],
   ["newbytype","5.28","2026-12-08","New recipes in each tab","In Categories, each tab has its own New recipes tile: All year round shows only new year-round recipes, Pesach only what was just added or moved into Pesach, Commercial only what was just added or moved into Commercial, and Holidays shows the recipes just added to a holiday. The “All Pesach” (and “All Commercial”) tile is gone – the sections are there instead.", false],
   ["hideempty","5.27","2026-12-08","No empty categories","Customers only see categories that have at least one recipe they're allowed to see – an empty category (like Appetizers with 0) doesn't show for them anymore. And the Customer portal page only lists categories that have recipes.",false],
   ["holidaypick","5.25","2026-12-07","Choose a recipe's holidays, and Show all","“Coming up” on the home page shows 4 recipes with “Show all” for the rest. And on any recipe, admins have a “🕎 Holidays” button: tick the holidays it should show before (Rosh Hashana, Chanukah, Purim, Shavuos…) or untick one it shouldn't – saved for every year. You can tick as many holidays as you like – for year-round and Commercial recipes alike. Categories also gets a Holidays button: one tile per holiday with all its recipes – they keep their own category and number. Pesach stays its own section with its own button (its recipes use ingredients and rules only for Pesach); the Pesach tile under Holidays opens that same section. Pesach recipes can only be chosen for Pesach. You can let employees do it too, with the new permission “Choose which holidays a recipe shows before”.",false],
@@ -2884,6 +2889,63 @@ function findPage(h){
   const ai=document.getElementById("lb-ai"); if(ai) ai.onclick=()=>labelsAI(ai, document.getElementById("lb-ai-st"));
 }
 // AI: fill in meal and dish type for every recipe that doesn't have them yet (never “good for Pesach”)
+// calories: every recipe shows how many servings it makes and about how many calories a serving has (top), and the
+// whole recipe's calories (bottom). The AI works it out from the ingredients once; it's kept in nutrition/{recipe id}
+// with a fingerprint of the ingredients, so it's worked out again only when the recipe changes.
+let NUTR = null, nutrLoading = null;
+function nutrHash(r){ const t=JSON.stringify([(r.s||[]).filter(x=>x[0]).map(x=>x[2]), r.serves||""]); let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))|0; return (h>>>0).toString(36); }
+function nutrLoad(){ if(NUTR) return Promise.resolve(NUTR); if(!db) return Promise.resolve(NUTR={});
+  return nutrLoading = nutrLoading || db.collection("nutrition").get().then(q=>{ NUTR={}; q.docs.forEach(d=>NUTR[d.id]=d.data()); return NUTR; }).catch(()=>{ nutrLoading=null; return {}; }); }
+const nutrOf = r => { const n=NUTR&&NUTR[r.id]; return n && n.h===nutrHash(r) && n.serv>0 ? n : null; };
+const nutrTodo = () => RECIPES.filter(r=>(r.s||[]).some(x=>x[0]) && !nutrOf(r));
+const fmtCal = n => Math.round(n).toLocaleString();
+const mayCalc = () => !offline && !!db && !!FIREBASE_CONFIG && !!me && !viewingAs();
+async function calcCalories(list){
+  const lines=list.map(r=>`${r.id} | ${r.t.replace(/^Untitled: /,"")} | ${(r.serves||"").trim()||"not given"} | ${(r.s||[]).filter(x=>x[0]).flatMap(x=>x[2]).join("; ").slice(0,900)}`).join("\n");
+  const res=await askReader([`You are a nutrition helper for a kosher family cookbook. For each recipe below (id | title | servings as written | ingredients), estimate:
+- "servings": how many servings or pieces the whole recipe makes, as a whole number. Use the written servings when given (for a range, use the middle). For things counted in pieces (cookies, muffins, rolls, knishes) use the number of pieces; for a cake or kugel use typical slices or portions; for "Makes 2 cups" of a dip or sauce use 2-tablespoon servings.
+- "per": the word for one serving: "serving", or the piece ("cookie", "slice", "muffin", "roll"…).
+- "total": the calories of the WHOLE recipe as written, adding up every ingredient with its amount (use typical amounts when none is given; skip "for greasing" and "to taste" items).
+Return ONLY JSON: {"items": [{"id": string, "servings": number, "per": string, "total": number}]}
+Recipes:
+${lines}`], null, true);
+  const j=JSON.parse(res.response.text().trim().replace(/^```(?:json)?\s*/,"").replace(/```$/,""));
+  const b=db.batch(); let n=0;
+  for(const x of (j.items||[])){ const r=list.find(q=>q.id===x.id); if(!r) continue;
+    const serv=Math.round(+x.servings), total=Math.round(+x.total); if(!(serv>=1 && serv<=500 && total>=0 && total<=200000)) continue;
+    const d={serv, per:String(x.per||"serving").toLowerCase().replace(/[^a-z \-]/g,"").slice(0,20)||"serving", total, cal:Math.round(total/serv), h:nutrHash(r), at:Date.now(), v:1};
+    NUTR=NUTR||{}; NUTR[r.id]=d; b.set(db.collection("nutrition").doc(r.id), d); n++; }
+  if(n) await b.commit();
+  return n;
+}
+const calcBusy = new Set();
+async function drawCalories(r, sx){
+  const top=document.getElementById("cal-fact"), bot=document.getElementById("cal-line"); if(!top||!bot) return;
+  if(!(r.s||[]).some(x=>x[0])) return;
+  await nutrLoad(); if(document.getElementById("cal-fact")!==top) return;
+  let n=nutrOf(r);
+  if(!n && mayCalc() && !calcBusy.has(r.id)){
+    bot.hidden=false; bot.innerHTML=`<span class="hint"><span class="spin" aria-hidden="true"></span> Working out the calories…</span>`;
+    calcBusy.add(r.id); try{ await calcCalories([r]); }catch(e){} calcBusy.delete(r.id);
+    if(document.getElementById("cal-fact")!==top) return; n=nutrOf(r);
+  }
+  if(!n){ bot.hidden=true; top.hidden=true; return; }
+  const x=sx||1, per=n.per&&n.per!=="serving" ? n.per : "serving", servN=Math.round(n.serv*x*10)/10;
+  top.hidden=false; top.title="Estimated from the ingredients"; top.innerHTML=`🔥<b>about ${fmtCal(n.cal)}</b> calories per ${esc(per)}`;
+  const sv=document.querySelector(".fact.serves");
+  if(!sv){ top.insertAdjacentHTML("beforebegin", `<div class="fact serves">${TOOL_IC.people}<b>${per==="serving"?"Serves about "+fmtNum(servN):"Makes about "+fmtNum(servN)+" "+esc(per)+(servN===1?"":"s")}</b></div>`); }
+  const left=isAdmin()&&mayCalc() ? nutrTodo().length : 0;
+  bot.hidden=false; bot.innerHTML=`<div class="cal-box"><b>🔥 Calories</b>
+      <p><b>${fmtNum(servN)}</b> ${per==="serving"?(servN===1?"serving":"servings"):esc(per)+(servN===1?"":"s")} · about <b>${fmtCal(n.cal)}</b> calories per ${esc(per)} · about <b>${fmtCal(n.total*x)}</b> calories in the whole recipe${x!==1?` (at ${fmtNum(x)}×)`:""}</p>
+      <p class="hint">Estimated from the ingredients – a guide, not exact.${isAdmin()&&mayCalc()?` <button type="button" class="link" id="cal-redo">Work it out again</button>`:""}</p>
+      ${left?`<p class="hint"><button type="button" class="btn sm" id="cal-all">Work out calories for all recipes (${left} left)</button> <span id="cal-all-st"></span></p>`:""}</div>`;
+  const redo=document.getElementById("cal-redo"); if(redo) redo.onclick=async()=>{ redo.disabled=true; redo.textContent="Working…"; try{ await calcCalories([r]); }catch(e){ toast("The AI couldn't do it right now. Try again in a minute."); } drawCalories(r, sx); };
+  const all=document.getElementById("cal-all"); if(all) all.onclick=async()=>{ const st=document.getElementById("cal-all-st"), todo=nutrTodo(); all.disabled=true; let done=0;
+    try{ for(let i=0;i<todo.length;i+=15){ st.textContent=`Working… ${done} of ${todo.length}`; done+=await calcCalories(todo.slice(i,i+15)); }
+      toast(`Calories worked out for ${done} recipes`); }
+    catch(e){ toast(done?`Stopped after ${done}. Try again to do the rest.`:"The AI couldn't do it right now. Try again in a minute."); }
+    if(document.getElementById("cal-line")===bot) drawCalories(r, sx); };
+}
 async function labelsAI(btn, st){
   const todo=RECIPES.filter(r=>!(r.meals||[]).length || !(r.dish||[]).length); if(!todo.length) return;
   btn.disabled=true; let done=0;
@@ -2990,6 +3052,7 @@ function recipe(r){
         <div class="fact"><b>${nIng(r)}</b> ingredients</div>
         <div class="fact"><b>${nSteps(r)}</b> steps</div>
         <div class="fact" title="${r.time?"Time to make":"Estimated from the recipe"}">${TOOL_IC.clock}<b>${esc(timeText(r))}</b></div>
+        ${feat("calories")?`<div class="fact cal" id="cal-fact" hidden></div>`:""}
       </div>
       <div class="scale" role="group" aria-label="How much to make"><span>Make</span>${(SCALES.includes(sx)?SCALES:[...SCALES,sx].sort((a,b)=>a-b)).map(x=>`<button type="button" class="btn sm${x===sx?" on":""}" data-sx="${x}" aria-pressed="${x===sx}">${x===1?"1×":fmtNum(x)+"×"}</button>`).join("")}<a class="link" href="#convert-${r.id}">Calculator</a></div>
       ${sx!==1?`<p class="hint scale-note">Amounts are for ${fmtNum(sx)}× the recipe. Pan size and baking time may need adjusting.</p>`:""}
@@ -3035,6 +3098,7 @@ function recipe(r){
         ${usedIn(r).length?`<div><b>Use it in:</b> ${usedIn(r).map(x=>`<a href="#${x.id}">${esc(x.t)}</a>`).join(", ")}</div>`:""}</div>`:""}
       ${r.n?`<div class="note"><b>Note:</b> ${linkify(esc(r.n))}</div>`:""}
       ${partHTML}
+      ${feat("calories")?`<div class="cal-line" id="cal-line" hidden></div>`:""}
       ${offline?"":`<div class="rate vnotes" id="rate"></div>`}
       ${offline||!can("feedback")?"":`<p class="fb-link vnotes"><a class="link" href="#feedback-${r.id}">Comment on this recipe</a></p>`}
       ${isAdmin()&&historyLines(r).length?`<div class="byline vnotes">${historyLines(r).map(l=>`<span>${esc(l)}</span>`).join("")}</div>`:""}
@@ -3071,6 +3135,7 @@ function recipe(r){
   });
   document.getElementById("reset").onclick=()=>{store(uk(r.id),{i:[],s:[]});recipe(r)};
   app.querySelectorAll("[data-sx]").forEach(b=>b.onclick=()=>{ const y=window.scrollY; scaleNow[r.id]=+b.dataset.sx; recipe(r); window.scrollTo(0,y); });
+  if(feat("calories")) drawCalories(r, sx);
   document.getElementById("groc").onclick=()=>{ const y=window.scrollY; const added=groceryToggle(r,sx); toast(added?"Added to the grocery list":"Taken off the grocery list"); recipe(r); window.scrollTo(0,y); };
   const lbb=document.getElementById("lbl-btn"); if(lbb) lbb.onclick=()=>{ setRecipeMenu(false); labelsBox(r); };
   const pxb=document.getElementById("privex-btn"); if(pxb) pxb.onclick=()=>{ setRecipeMenu(false); const old=document.getElementById("privex-box"); if(old){ old.remove(); return; }
@@ -4638,11 +4703,12 @@ function planPage(sel){
 function menusPage(){
   const all=Object.values(MENUS), mine=all.filter(m=>m.uid===me).sort((a,b)=>byName(a.name,b.name)), shared=all.filter(m=>m.uid!==me).sort((a,b)=>byName(a.name,b.name));
   const row = m => { const rs=(m.items||[]).map(i=>RECIPES.find(r=>r.id===i.rid)).filter(Boolean);
-    return `<a class="rc" href="#menu-${esc(m.id)}"><div class="rc-th">${icon("Meat")}</div><div class="rc-body"><h3>${esc(m.name)}</h3><div class="rc-meta"><span>${rs.length} ${rs.length===1?"recipe":"recipes"}</span>${m.uid!==me?`<span>· from ${esc(m.ownerName||"someone")}</span>`:(m.shared||[]).length?`<span>· shared with ${(m.shared||[]).length}</span>`:""}</div></div></a>`; };
+    return `<a class="rc" href="#menu-${esc(m.id)}"><div class="rc-th">${icon("Meat")}</div><div class="rc-body"><h3>${esc(m.name)}</h3><div class="rc-meta"><span>${rs.length} ${rs.length===1?"recipe":"recipes"}</span>${m.diet&&feat("dietmenu")?`<span>· 🥗 ${esc(m.diet)}</span>`:""}${m.uid!==me?`<span>· from ${esc(m.ownerName||"someone")}</span>`:(m.shared||[]).length?`<span>· shared with ${(m.shared||[]).length}</span>`:""}</div></div></a>`; };
   app.innerHTML = `<section class="wrap tools-page">
     <div class="section-head" style="margin-top:22px"><h2>My menus</h2><p><a class="link" href="#plan">Calendar</a></p></div>
     <form class="panel-a pl-new" id="mn-new"><h3>Make a menu</h3><p class="hint">A menu is a set of recipes, like your Friday night meal. Put it on any day and meal in the calendar, as often as you like.</p>
-      <div class="td-add"><input id="mn-name" type="text" maxlength="60" placeholder="Menu name, e.g. Friday night" autocomplete="off"><button class="btn solid" type="submit">Make</button></div></form>
+      <div class="td-add"><input id="mn-name" type="text" maxlength="60" placeholder="Menu name, e.g. Friday night" autocomplete="off"><button class="btn solid" type="submit">Make</button></div>
+      ${feat("dietmenu")&&can("ai")&&!offline?`<p style="margin:10px 0 0"><a class="btn" href="#menu">🥗 Make a menu for a diet</a></p>`:""}</form>
     ${mine.length?`<h3 class="sec-title">My menus</h3><div class="grid">${mine.map(row).join("")}</div>`:""}
     ${shared.length?`<h3 class="sec-title">Shared with me</h3><div class="grid">${shared.map(row).join("")}</div>`:""}
     ${!mine.length&&!shared.length?`<p class="hint" style="margin-bottom:24px">No menus yet. Make your first one above.</p>`:""}
@@ -5404,7 +5470,7 @@ function openMenu(confirming){
     ${group("tools","Kitchen tools", [
       isTeam() ? item("#compare~~","Compare recipes") : "",
       item("#grocery","Grocery list"), item("#timers","Timers", timersRunning()?timersRunning()+" running":""), item("#plan","Calendar &amp; menus"), item("#convert","Calculator"), feat("guide")&&(!offline||feat("guideoff")) ? item("#guide","📖 Kitchen Guide") : "",
-      offline||!can("ai") ? "" : item("#menu","Menu ideas"),
+      offline||!can("ai") ? "" : item("#menu", feat("dietmenu") ? "Menu ideas &amp; diets" : "Menu ideas"),
       offline||!can("feedback")||may("inbox") ? "" : item("#feedback","Suggestions &amp; comments"),
     ].filter(Boolean), 0)}
     ${group("settings","Settings", [item("#account","Account settings"), item("#settings-look", LOOK_SET()), isAdmin()?item("#inbox-settings","Inbox settings"):"", isAdmin()?item("#employees","Employee settings"):"", isAdmin()?item("#public","Customer portal settings", openGolive()?openGolive()+" waiting":"", openGolive()):""].filter(Boolean), isAdmin()?openGolive():0)}
@@ -8428,9 +8494,10 @@ function menuCatalog(list){
     return `${r.id} | ${r.t.replace(/^Untitled:\s*/,"")} | ${r.c} | ${kindOf(r)} | ${ing.join(", ")}${feat("menumeal") ? " | "+(meals||"-") : ""}`;
   }).join("\n");
 }
-function menuPrompt(request, courses, onlyBook, avoid, catalog){
+function menuPrompt(request, courses, onlyBook, avoid, catalog, diet){
   return `You plan meals for a kosher family cookbook called "Gitty's Kitchen".
-The cook asked for: "${String(request||"a full, balanced menu").replace(/"/g,"'")}"
+The cook asked for: "${String(request||"a full, balanced menu").replace(/"/g,"'")}"${diet ? `
+The cook is on a diet: ${String(diet).replace(/"/g,"'")}. EVERY dish must fit this diet – judge it from the recipe's name and ingredients. Never choose a recipe that breaks the diet, even if it fits everything else. If no catalog recipe fits the diet for a course, use recipeId null and suggest a well-known kosher dish that fits the diet as "name", and say in "why" that it fits the diet. In "note", say in one short sentence how the menu fits the diet.` : ""}
 Courses wanted, in this order: ${courses.join(", ")}.
 Rules:
 - Pick a recipe from the CATALOG for each course whenever one fits, and give its exact id.
@@ -8444,6 +8511,25 @@ CATALOG (id | name | category | meat/dairy/fish/other | main ingredients${feat("
 ${catalog}`;
 }
 /*END-MENU-PROMPT*/
+// dietmenu: diets to choose from for Menu ideas (or type any other diet). The AI picks only recipes that fit;
+// without the AI a rough ingredient check is used for the diets it can tell.
+const DIETS = [["lowcarb","Low carb"],["keto","Keto"],["glutenfree","Gluten-free"],["dairyfree","Dairy-free"],["vegetarian","Vegetarian"],["vegan","Vegan"],
+  ["lowfat","Low fat"],["lowsugar","Low sugar / diabetic"],["lowsalt","Low salt / heart healthy"],["mediterranean","Mediterranean"],["protein","High protein"],["light","Light / weight loss"],["paleo","Paleo"],["nutfree","Nut-free"]];
+const dietLabel = d => !d ? "" : d.k==="other" ? String(d.other||"").trim().slice(0,60) : ((DIETS.find(x=>x[0]===d.k)||[])[1]||"");
+let MENU_DIET = null;   // the diet of the menu being made (used by the backup picker)
+function dietOk(r){ const d=MENU_DIET; if(!d) return true;
+  const t=(r.t+" "+(r.s||[]).flatMap(x=>x[2]).join(" ")).toLowerCase(), k=kindOf(r), has=re=>re.test(t);
+  const CARB=/sugar|flour|potato|\brice\b|noodle|pasta|bread|honey|matz|couscous|quinoa|\bcorn\b|crumbs|farfel|challah|syrup|lokshen/;
+  switch(d.k){
+    case "vegetarian": return k!=="meat" && k!=="fish";
+    case "vegan": return k==="other" && !has(/\beggs?\b|honey|butter|milk|cheese|cream|yogurt|mayonnaise|mayo/);
+    case "dairyfree": return k!=="dairy";
+    case "glutenfree": return !has(/flour|bread|noodle|pasta|matz|cracker|crumbs|barley|couscous|farfel|cake meal|wheat|challah|lokshen|soy sauce|oats/);
+    case "lowcarb": case "keto": case "paleo": return !has(CARB) && (d.k!=="paleo" || (k!=="dairy" && !has(/\bbeans?\b|lentil|chickpea|peanut/)));
+    case "nutfree": return !has(/\bnuts?\b|almond|pecan|walnut|cashew|pistachio|hazelnut|peanut/);
+    case "lowsugar": return !has(/sugar|honey|syrup|\bjam\b|chocolate chips|marshmallow/);
+    default: return true;   // the others need the AI to judge
+  } }
 // Backup when the AI isn't available: pick from the cookbook by category and ingredients.
 function localMenu(request, courses, avoid){
   const q=String(request||"").toLowerCase();
@@ -8451,7 +8537,7 @@ function localMenu(request, courses, avoid){
   const text = r => (r.t+" "+(r.s||[]).flatMap(x=>x[2]).join(" ")).toLowerCase();
   const used=new Set(); let mealKind = want==="dairy" ? "dairy" : (want==="beef"||want==="chicken") ? "meat" : "";
   const meal = feat("menumeal") ? ((q.match(/\b(breakfast|lunch|supper)\b/)||[])[1]||"") : "";
-  const okBase = r => !used.has(r.id) && !(avoid||[]).includes(r.id) && (!mealKind || PAREVE(kindOf(r)) || kindOf(r)===mealKind);
+  const okBase = r => !used.has(r.id) && !(avoid||[]).includes(r.id) && (!mealKind || PAREVE(kindOf(r)) || kindOf(r)===mealKind) && dietOk(r);
   let mealOnly = !!meal;   // a breakfast, lunch or supper menu: recipes labeled for that meal first
   const ok = r => okBase(r) && (!mealOnly || (r.meals||[]).includes(meal));
   const pick = (f) => { const c=RECIPES.filter(r=>ok(r)&&f(r)); if(!c.length) return null; const r=c[Math.floor(Math.random()*c.length)]; used.add(r.id); if(!PAREVE(kindOf(r))) mealKind=kindOf(r); return r; };
@@ -8555,6 +8641,9 @@ function menuPage(){
       <div class="field"><label for="mn-q">What's the meal?</label>
         <textarea id="mn-q" rows="2" maxlength="300" placeholder="${feat("menumeal")?"e.g. Supper for Shabbos, 10 people, nothing too spicy":"e.g. Chicken for Shabbos, 10 people, nothing too spicy"}">${esc(prev)}</textarea></div>
       <div class="mn-quick">${(feat("menumeal") ? ["Breakfast","Lunch","Supper","Dairy","Shabbos","Yom Tov"] : ["Chicken","Beef","Fish","Dairy","Shabbos","Yom Tov","Pesach","Weekday"]).map(x=>`<button type="button" class="btn sm" data-mq="${x}">${x}</button>`).join("")}</div>
+      ${feat("dietmenu") ? (()=>{ const d=store("gk-diet")||{}; return `<fieldset class="mn-diet"><legend>Diet <span class="hint">– pick one, or type any diet</span></legend>
+        <div class="mn-quick"><label class="chip${!d.k?" on":""}"><input type="radio" name="mn-diet" value="" ${!d.k?"checked":""} hidden>No diet</label>${DIETS.map(([k,l])=>`<label class="chip${d.k===k?" on":""}"><input type="radio" name="mn-diet" value="${k}" ${d.k===k?"checked":""} hidden>${esc(l)}</label>`).join("")}<label class="chip${d.k==="other"?" on":""}"><input type="radio" name="mn-diet" value="other" ${d.k==="other"?"checked":""} hidden>Other diet…</label></div>
+        <input id="mn-dother" type="text" maxlength="60" placeholder="Type the diet, e.g. Atkins, no fried food, low cholesterol" value="${esc(d.other||"")}" ${d.k==="other"?"":"hidden"}></fieldset>`; })() : ""}
       <fieldset class="mn-courses"><legend>Courses</legend>${courseList().map(c=>`<label><input type="checkbox" value="${c}" checked> ${c}</label>`).join("")}</fieldset>
       <label class="mn-only"><input type="checkbox" id="mn-only" checked> Only recipes from the cookbook</label>
       <p class="err" id="mn-err" role="alert" hidden></p>
@@ -8569,6 +8658,8 @@ function menuPage(){
   const F=document.getElementById("mnform"), ta=F.querySelector("#mn-q");
   F.querySelectorAll("[data-mq]").forEach(b=>b.onclick=()=>{ const v=ta.value.trim(); ta.value = v ? v.replace(/[.,\s]+$/,"")+", "+b.dataset.mq.toLowerCase() : b.dataset.mq; ta.focus(); });
   F.onsubmit=e=>{ e.preventDefault(); makeMenu([]); };
+  F.querySelectorAll("input[name=mn-diet]").forEach(x=>x.onchange=()=>{ F.querySelectorAll("input[name=mn-diet]").forEach(y=>y.parentNode.classList.toggle("on", y.checked));
+    const o=F.querySelector("#mn-dother"); o.hidden=x.value!=="other"; if(!o.hidden) o.focus(); });
   if(lastMenu) showMenu(lastMenu.menu, lastMenu.opts, lastMenu.via);
   if(mayMenuPhoto()) wireMenuPhoto();
 }
@@ -8577,6 +8668,11 @@ async function makeMenu(avoid){
   const request=F.querySelector("#mn-q").value.trim(), courses=[...F.querySelectorAll(".mn-courses input:checked")].map(c=>c.value), onlyBook=F.querySelector("#mn-only").checked;
   const err=F.querySelector("#mn-err"); err.hidden=true;
   if(!courses.length){ err.textContent="Tick at least one course."; err.hidden=false; return; }
+  const dk=feat("dietmenu") ? (F.querySelector("input[name=mn-diet]:checked")||{}).value||"" : "", dOther=dk==="other" ? F.querySelector("#mn-dother").value.trim().slice(0,60) : "";
+  if(dk==="other" && !dOther){ err.textContent="Type the diet, or pick one."; err.hidden=false; F.querySelector("#mn-dother").focus(); return; }
+  const diet = dk ? {k:dk, ...(dOther?{other:dOther}:{})} : null, dl=dietLabel(diet);
+  if(feat("dietmenu")) store("gk-diet", diet||{});
+  MENU_DIET = diet;
   store("gk-menu-q", request);
   const btn=F.querySelector(".primary"); btn.disabled=true; btn.textContent="Thinking…";
   const out=document.getElementById("mn-out"); out.innerHTML=`<div class="panel-a"><p class="hint"><span class="spin" aria-hidden="true"></span> Putting a menu together…</p></div>`;
@@ -8584,17 +8680,18 @@ async function makeMenu(avoid){
   if(!offline && FIREBASE_CONFIG){
     try{
       const lessons=await menuLessons();
-      const res=await askReader([menuPrompt(request, courses, onlyBook, avoid.map(id=>(RECIPES.find(r=>r.id===id)||{}).t).filter(Boolean), menuCatalog(RECIPES))+lessons]);
+      const res=await askReader([menuPrompt(request, courses, onlyBook, avoid.map(id=>(RECIPES.find(r=>r.id===id)||{}).t).filter(Boolean), menuCatalog(RECIPES), dl)+lessons]);
       const j=JSON.parse(res.response.text().trim().replace(/^```(?:json)?\s*/,"").replace(/```$/,""));
       if(j && Array.isArray(j.courses)) menu=j;
     }catch(e){ menu=null; }
   }
   if(!menu){ menu=localMenu(request, courses, avoid); via="local"; }
   menu.courses=(menu.courses||[]).map(c=>Object.assign(c,{recipeId: RECIPES.some(r=>r.id===c.recipeId) ? c.recipeId : null}));
-  lastMenu={menu, opts:{request, courses, onlyBook}, via, avoid};
+  MENU_DIET = null;
+  lastMenu={menu, opts:{request, courses, onlyBook, ...(diet?{diet}:{})}, via, avoid};
   if(feat("menurate") && via==="ai" && db && !offline && !viewingAs()){
     try{ const ref=db.collection("menuideas").doc(); lastMenu.logId=ref.id;
-      await ref.set({uid:me, at:Date.now(), request:request.slice(0,300), courses, title:String(menu.title||"").slice(0,80), v:0,
+      await ref.set({uid:me, at:Date.now(), request:(request+(dl?` · Diet: ${dl}`:"")).slice(0,300), courses, title:String(menu.title||"").slice(0,80), v:0,
         picks:menu.courses.map(c=>({course:String(c.course||"").slice(0,40), rid:c.recipeId||"", name:String(c.recipeId?((RECIPES.find(r=>r.id===c.recipeId)||{}).t||c.name||""):(c.name||"")).replace(/^Untitled:\s*/,"").slice(0,80)})).slice(0,12)}); }catch(e){}
   }
   btn.disabled=false; btn.textContent="Make a menu";
@@ -8607,6 +8704,7 @@ function showMenu(menu, opts, via){
   const mins=recs.reduce((s,r)=>s+(r.time?0:estMinutes(r).total),0);
   out.innerHTML = `<div class="panel-a mn-result">
     <h3>${esc(menu.title||"Your menu")}</h3>
+    ${opts&&opts.diet?`<p class="mn-dietline">🥗 Diet: <b>${esc(dietLabel(opts.diet))}</b>${via==="local"?" – picked without the AI, so check each recipe fits":""}</p>`:""}
     ${menu.note?`<p class="hint">${esc(menu.note)}</p>`:""}
     ${kinds.size>1?`<p class="err">Check this menu: it mixes meat and dairy.</p>`:kinds.size?`<p class="hint">This is a <b>${[...kinds][0]==="meat"?"meat":"dairy"}</b> meal.</p>`:""}
     <ol class="mn-list">${menu.courses.map(c=>{ const r=c.recipeId&&RECIPES.find(x=>x.id===c.recipeId);
@@ -8622,7 +8720,7 @@ function showMenu(menu, opts, via){
   if(ga) ga.onclick=()=>{ const g=gStore(); for(const r of recs) if(!g.items.some(i=>i.id===r.id)) g.items.push({id:r.id,x:1}); gSave(g); renderAcct(); toast(`${recs.length} recipes added to the grocery list`); };
   const ms=document.getElementById("mn-save");
   if(ms) ms.onclick=async()=>{ ms.disabled=true; const ref=db.collection("menus").doc();
-    const m={uid:actUid(), ownerName:actName(), name:(menu.title||"My menu").slice(0,60), items:menu.courses.filter(c=>c.recipeId&&RECIPES.some(r=>r.id===c.recipeId)).map(c=>({rid:c.recipeId, x:1, course:c.course||""})), shared:[], sharedNames:[], created:Date.now(), updated:Date.now()};
+    const m={uid:actUid(), ownerName:actName(), name:(menu.title||"My menu").slice(0,60), items:menu.courses.filter(c=>c.recipeId&&RECIPES.some(r=>r.id===c.recipeId)).map(c=>({rid:c.recipeId, x:1, course:c.course||""})), shared:[], sharedNames:[], created:Date.now(), updated:Date.now(), ...(opts&&opts.diet&&feat("dietmenu")?{diet:dietLabel(opts.diet)}:{})};
     try{ await ref.set(m); MENUS[ref.id]=Object.assign({id:ref.id}, m); toast("Saved to My menus"); location.hash="menu-"+ref.id; }catch(e){ ms.disabled=false; toast("Couldn't save. Check your connection."); } };
   const rateBox=document.getElementById("mn-rate");
   if(rateBox){ const save=async(v, reason, text)=>{ try{ await db.collection("menuideas").doc(lastMenu.logId).update({v, reason:reason||"", text:(text||"").slice(0,300), ratedAt:Date.now()}); lastMenu.v=v; toast(v===1?"Thanks! The AI will make more menus like this.":"Thanks. The AI will learn from it."); showMenu(menu, opts, via); }catch(e){ toast("Couldn't save. Check your connection."); } };
