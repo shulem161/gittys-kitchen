@@ -32,6 +32,8 @@ Admin = whoever owns `names/shulem schlesinger`. Notifications: ntfy.sh topic in
 NEVER push to `main` yourself. `main` publishes the site, deploys the rules and runs data changes; to keep GitHub
 activity low, it only moves every 3 hours – about 3, 6, 9 and 12 o'clock, day and night, New York time – when the owner's scheduled task
 "Publish Gitty's Kitchen updates" runs the tests and fast-forwards `main` to `next`.
+Half an hour after each slot (about 3:27, 6:27…), "Gitty's Kitchen half-hour catch-up" publishes what got ready meanwhile –
+only if nothing went out at that slot.
 1. Work on branch `next` (create it from `origin/main` if it doesn't exist). Edit `index.html`, with a new `UPDATES` entry and
 `feat()` switch for the update. 2. Bump `WEB_VERSION` in index.html, `"web"` in version.json and `CACHE` in sw.js together.
 3. `node tests/run-all.js` must pass. 4. Commit and push to `next` only — one push per finished piece of work, not per step.

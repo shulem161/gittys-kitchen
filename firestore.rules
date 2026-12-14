@@ -273,6 +273,15 @@ service cloud.firestore {
     // AI menus: each one made, and the 👍/👎 its maker gave it. Everyone signed in may read them (no names inside),
     // so the AI can learn from the whole family; only the maker rates their own.
     // 5.30 calories: each recipe's servings and calories, worked out by the AI from the ingredients (h = their fingerprint)
+    // 5.33 drafts: what someone types in a recipe, kept by itself until they save it. Only they can see or change their drafts.
+    match /drafts/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if approvedMember() && request.resource.data.uid == request.auth.uid
+        && (resource == null || resource.data.uid == request.auth.uid)
+        && request.resource.data.keys().hasOnly(['uid', 'rid', 'subId', 'cat', 't', 'k', 'secs', 'pre', 'at', 'mode'])
+        && request.resource.data.secs is list && request.resource.data.secs.size() <= 60
+        && request.resource.data.t is string && request.resource.data.t.size() <= 80;
+    }
     function calTeamOn() {
       let f = /databases/$(database)/documents/meta/features;
       return exists(f) && get(f).data.get('on', {}).get('calteam', false) == true;

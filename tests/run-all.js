@@ -942,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*118 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 118));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*119 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 119));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 118, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 119, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /117/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /118/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1725,6 +1725,26 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const veg = await A.evaluate(() => { MENU_DIET = {k: 'vegetarian'}; const m = localMenu('', ['Main dish', 'Soup', 'Dessert'], []); MENU_DIET = null; return m.courses.map(c => RECIPES.find(x => x.id === c.recipeId)).filter(Boolean).every(x => kindOf(x) !== 'meat' && kindOf(x) !== 'fish'); });
       await A.evaluate(() => { askReader = window.__ar2; store('gk-diet', {}); });
       ok('Menu ideas can be made for a diet, and the saved menu shows its diet', r.prompt && /Keto/.test(r.line) && saved && listed && veg, {r, saved, listed, veg}); }
+    // drafts: typing is kept as a draft; ✕ then Save works; Save removes the draft; many drafts
+    { const oldN = await A.evaluate(() => (RECIPES.find(r => r.id === 'r-boston-cream-pie') || {}).n || '');
+      await A.goto(F + '#edit-r-boston-cream-pie'); await A.waitForTimeout(700);
+      await A.click('[data-add="ing"]'); await A.waitForTimeout(200);
+      await A.locator('#edform .sec [data-rm]').last().click(); await A.waitForTimeout(200);
+      await A.fill('#ed-n', 'draft note 77'); await A.waitForTimeout(2000);
+      const d1 = await A.evaluate(async () => (await db.collection('drafts').where('uid', '==', me).get()).docs.map(d => ({id: d.id, ...d.data()})).filter(d => d.rid === 'r-boston-cream-pie'));
+      await A.goto(F + '#new'); await A.waitForTimeout(600); await A.fill('#ed-t', 'Draft Soup Two'); await A.waitForTimeout(2000);
+      await A.goto(F + '#drafts'); await A.waitForTimeout(900);
+      const listed = await A.locator('.dr-list li').count(), listTxt = await A.locator('.dr-list').innerText().catch(() => '');
+      await A.goto(F + '#draft-' + (d1[0] || {}).id); await A.waitForTimeout(900);
+      const restored = await A.inputValue('#ed-n').catch(() => '');
+      await A.click('#edform .primary'); await A.waitForTimeout(1500);
+      const after = await A.evaluate(async id => ({n: (await db.collection('recipes').doc('r-boston-cream-pie').get()).data().n, gone: !(await db.collection('drafts').doc(id).get()).exists, hash: location.hash}), (d1[0] || {}).id);
+      await A.goto(F + '#new'); await A.waitForTimeout(500); await A.fill('#ed-t', ''); await A.click('#edform .primary'); await A.waitForTimeout(400);
+      const told = await A.evaluate(() => (document.querySelector('.toast') || {}).textContent || '');
+      await A.evaluate(async n => { await db.collection('recipes').doc('r-boston-cream-pie').update({n}); for (const d of (await db.collection('drafts').where('uid', '==', me).get()).docs) await db.collection('drafts').doc(d.id).delete(); }, oldN);
+      const why = await A.evaluate(() => [saveWhy({code: 'permission-denied', message: 'x'}).short, saveWhy({code: 'unavailable'}).short, saveWhy(new TypeError('boom')).detail]);
+      ok('a failed save says what the problem was', why[0] === 'no permission for this change' && why[1] === 'no internet connection' && /boom/.test(why[2]), why);
+      ok('typing in a recipe is kept as a draft (many drafts, My drafts list), ✕ then Save works, and saving removes the draft', d1.length === 1 && d1[0].k.n === 'draft note 77' && listed >= 2 && /Draft Soup Two/.test(listTxt) && restored === 'draft note 77' && /draft note 77/.test(after.n) && after.gone && /Enter the recipe name/.test(told), {d1: d1.length, listed, listTxt, restored, after, told}); }
     // calteam: only recipe editors (with AI) work calories out
     { const teamOn = await A.evaluate(() => mayCalc());
       const r = await B.evaluate(() => { const was = FEAT.calteam, out = {}; FEAT.calteam = true; out.custOn = mayCalc(); FEAT.calteam = 'declined'; out.custOff = mayCalc() || !can('ai');

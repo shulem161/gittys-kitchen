@@ -312,6 +312,9 @@ body.cb-open{overflow:hidden}
 .mn-quick{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
 .mn-diet{border:0;padding:0;margin:0 0 12px}.mn-diet legend{font-weight:700;margin-bottom:8px}.mn-diet .mn-quick{margin:0 0 8px}.mn-diet label.chip{cursor:pointer}
 .mn-dietline{margin:4px 0 8px}
+.dr-list{list-style:none;padding:0;margin:0;display:grid;gap:10px}.dr-list li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.dr-list li>a{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit;min-width:0}
+.ed-why{margin-top:6px;font-weight:400}.ed-why code{display:block;white-space:pre-wrap;font-size:.85em;opacity:.8;margin-top:4px}
+#ed-drafts .note-box{margin:6px 0 12px;padding:10px 12px;border-radius:12px;background:var(--soft,#f3f5fa)}#ed-dsaved{margin-left:8px}
 .cal-line{margin:18px 0}.cal-box{border:1px solid var(--line,#e3e6ee);border-radius:14px;padding:12px 16px;background:var(--card,#fff)}.cal-box p{margin:6px 0 0}
 .mn-courses{border:0;padding:0;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px 16px}
 .mn-courses legend{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px;padding:0}
@@ -1518,7 +1521,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.32";
+const WEB_VERSION = "5.33";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1619,6 +1622,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["drafts","5.33","2026-12-14","Drafts, and Save never fails silently","Whatever you type in a recipe (new, edit, change request or inbox review) is kept as a draft by itself a moment after you type, so nothing is lost. You can have as many drafts as you like: they're in the menu under My drafts, where you can open one to go on, or delete it. When you save the recipe, it's saved for everyone and its draft is removed. If saving ever goes wrong, a message now says what the problem was – no internet, no permission for that change, too big, signed out… – with “What went wrong” to tap for the details (before, sometimes nothing happened), and the draft is kept. Also fixes ✕ on a part, which could leave the Save button doing nothing.", false],
   ["calteam","5.32","2026-12-14","Only recipe editors work out calories","Only people who may edit recipes (admins, and employees with “Edit recipes directly” and AI) can have calories worked out or worked out again. Whenever a recipe is saved with changed ingredients or servings, its calories are worked out again by themselves. Nobody types calories in by hand. Everyone else still sees the calories once they're worked out. (From the weekly check-up.)", false],
   ["partjoin","5.31","2026-12-09","Combine recipe parts","In the recipe editor, ✕ now removes a part (before, it stopped with an error and nothing changed). When a recipe shows Part 1 and Part 2, a new “Combine into one part” button puts all the ingredients first and all the steps after them, so it becomes one part. Save to keep it.", false],
   ["calories","5.30","2026-12-09","Calories on every recipe","Every recipe shows how many servings it makes and about how many calories are in a serving (at the top), and the calories of the whole recipe (at the bottom). The AI works it out from the ingredients the first time the recipe is opened, and again if the ingredients change. Admins can work out all recipes at once from the bottom of any recipe.", false],
@@ -5458,6 +5462,7 @@ function openMenu(confirming){
     !offline&&(!may("edit")||recipesOnline)&&(can("suggest")||may("edit")) ? item("#new","Add a recipe")+(mayAddCat()?item("#newcat","Add a category"):"")+(can("ai")?item("#scan","Scan a recipe"):"") : "",
     offline||!can("requests")||may("answer") ? "" : item("#requests","Request a recipe"),
     may("edit")||(!can("suggest")&&!subs.length) ? "" : item("#mine","My recipes", subs.length||""),
+    feat("drafts") && !offline && (can("suggest")||may("edit")||mayInboxes()) ? item("#drafts","My drafts", Object.keys(DRAFTS).length||"") : "",
     item("#favorites","My favorites", favs().length||""),
     !offline ? item("#menus","My menus", Object.values(MENUS).filter(m=>m.uid===me).length||"") : "",
     mayBin()&&recipesOnline ? item("#bin","Recycle bin", BIN.length||"") : "",
@@ -5699,11 +5704,17 @@ function editor(r, cat, sub, draft){
   const selfId = r ? r.id : target ? target.id : "";
   const rqDraft = (!r && !sub && may("answer")) ? store("gk-rq-draft") : null;
   if(rqDraft) store("gk-rq-draft", null);
+  // drafts: whatever is typed is kept as a draft by itself (drafts/{id}); saving the recipe removes the draft
+  const RES = feat("drafts") ? EDIT_RESUME : null; EDIT_RESUME = null;
+  if(RES){ secs.splice(0, secs.length, ...(RES.secs||[]).map(x=>({ing:!!x.ing, h:String(x.h||""), items:String(x.items||"")}))); if(!secs.length) secs.push({ing:true,h:"",items:""}); pre.splice(0, pre.length, ...(RES.pre||[]).filter(id=>RECIPES.some(x=>x.id===id))); }
+  const DR = {id: RES ? RES.id : "", timer:0, done:false, resK: RES ? RES.k : null};
+  const draftWhat = {rid: r ? r.id : (!sub && target ? target.id : ""), subId: sub ? sub.id : "", cat: cat||""};
   const draw = () => {
     app.innerHTML = `<section class="wrap editor">
       <a class="back" href="${sub?"#"+stageOf(sub):r?"#"+r.id:"#"+(catNow&&CATS.includes(catNow)?slug(catNow):"")}">← Cancel</a>
       <form class="panel-a ed" id="edform" novalidate>
         <h2>${sub?(sub.editOf?"Review changes":"Review recipe"):!isNew?(suggest?"Request a change":"Edit recipe"):"Add a recipe"}</h2>
+        ${feat("drafts")?`<div id="ed-drafts"></div>`:""}
         ${sub?`<p class="sub">${sub.editOf?`Changes to “${esc(target?target.t:sub.t)}”`:"New recipe"} sent by ${esc(sub.byName||"a member")} on ${fmtDate(sub.created)}. Fix anything you like, then approve it.</p>`:suggest?`<p class="sub">${esc(ADMIN_NAME)} will look it over before it appears for everyone.</p>`:""}
         <div class="field"><label for="ed-t">Recipe name</label><input id="ed-t" type="text" maxlength="80" value="${esc(src?src.t:(rqDraft&&rqDraft.t)||"")}" placeholder="e.g. Potato Kugel"></div>
         <div class="row2">
@@ -5769,7 +5780,7 @@ function editor(r, cat, sub, draft){
         if(have){ have.checked=true; } else { const l=document.createElement("label"); l.className="also-c"; l.innerHTML=`<input type="checkbox" checked><span></span>`; l.querySelector("input").value=v; l.querySelector("span").textContent=v; ai.parentElement.before(l); }
         ai.value=""; toast(have?`${have.value} ticked`:`New category “${v}” added`); };
       alsoAdd.onclick=addIt; ai.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); addIt(); } }; }
-    const sync=()=>{ if(secs.__skip){ delete secs.__skip; return; } F.querySelectorAll(".sec").forEach((el,i)=>{ secs[i].ing = el.querySelector(".sec-k").value==="ing"; secs[i].h=el.querySelector(".sec-h").value; secs[i].items=el.querySelector(".sec-items").value; }); };
+    const sync=()=>{ if(secs.__skip){ delete secs.__skip; return; } F.querySelectorAll(".sec").forEach((el,i)=>{ if(!secs[i] && feat("drafts")) secs[i]={ing:true,h:"",items:""}; secs[i].ing = el.querySelector(".sec-k").value==="ing"; secs[i].h=el.querySelector(".sec-h").value; secs[i].items=el.querySelector(".sec-items").value; }); };
     { const bi=F.querySelector("#ed-giver"), bh=F.querySelector("#ed-by-hint"); let bt=0;
       if(bi && bh) bi.addEventListener("input", ()=>{ clearTimeout(bt); bt=setTimeout(async()=>{ const v=bi.value.trim(), u=await creditUidOf(v); if(bi.value.trim()!==v) return;
         const bm=creditMemberByNo(v);
@@ -5789,12 +5800,12 @@ function editor(r, cat, sub, draft){
     pq.oninput=showSugg;
     pq.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); const b=ps.querySelector("[data-pre]"); if(b) b.click(); } };
     F.querySelectorAll("[data-unpre]").forEach(b=>b.onclick=()=>{ pre.splice(pre.indexOf(b.dataset.unpre),1); redraw(); });
-    const redraw=()=>{ const k=keep(); sync(); draw(); const G=document.getElementById("edform");
+    const redraw=(k0)=>{ const k=k0||keep(); if(!k0) sync(); draw(); const G=document.getElementById("edform");
       G.querySelector("#ed-t").value=k.t; G.querySelector("#ed-by").value=k.by; G.querySelector("#ed-n").value=k.n; G.querySelector("#ed-k").value=k.k; G.querySelector("#ed-time").value=k.tm; G.querySelector("#ed-serves").value=k.sv; G.querySelector("#ed-sec").value=k.sc; if(k.pb!==null && G.querySelector("#ed-pub")) G.querySelector("#ed-pub").checked=k.pb;
       (k.also||[]).forEach(v=>{ const x=[...G.querySelectorAll("#ed-also input[type=checkbox]")].find(i=>i.value===v); if(x) x.checked=true; else { const l=document.createElement("label"); l.className="also-c"; l.innerHTML=`<input type="checkbox" checked><span></span>`; l.querySelector("input").value=v; l.querySelector("span").textContent=v; const nb=G.querySelector(".also-new"); if(nb) nb.before(l); } });
       const s2=G.querySelector("#ed-c"); s2.value=k.c; if(k.c==="__new"){ const c2=G.querySelector("#ed-cn"); c2.hidden=false; c2.value=k.cn; } };
     F.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{ sync(); const i=+b.closest(".sec").dataset.i, j=i+(+b.dataset.mv); [secs[i],secs[j]]=[secs[j],secs[i]]; secs.__skip=1; redraw(); });
-    F.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ sync(); secs.splice(+b.closest(".sec").dataset.i,1); if(feat("partjoin")) secs.__skip=1; redraw(); });
+    F.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ sync(); secs.splice(+b.closest(".sec").dataset.i,1); if(feat("partjoin")||feat("drafts")) secs.__skip=1; redraw(); });
     // partjoin: ✕ removes a part (it used to stop with an error), and “Combine into one part” puts all the ingredients first, then all the steps
     const pj=F.querySelector("#ed-join"); if(pj) pj.onclick=()=>{ sync(); const ing=secs.filter(x=>x.ing), st=secs.filter(x=>!x.ing); secs.splice(0, secs.length, ...ing, ...st); secs.__skip=1; redraw(); toast("Combined into one part. Save to keep it."); };
     F.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{ sync(); secs.push({ing:b.dataset.add==="ing",h:"",items:""}); redraw(); });
@@ -5888,9 +5899,26 @@ function editor(r, cat, sub, draft){
         catch(e){ toast("Couldn't delete. Check your connection."); }
       };
     };
-    F.onsubmit=async e=>{
+    // drafts: keep what's typed as a draft, a moment after each change
+    const saveDraft=async()=>{ if(DR.done || !db || !me || viewingAs()) return; const G=document.getElementById("edform"); if(G!==F) return;
+      sync(); const k=keep(), t0=(k.t||"").trim();
+      const d={uid:me, ...draftWhat, t:t0.slice(0,80), k, secs:secs.map(x=>({ing:!!x.ing, h:String(x.h||"").slice(0,200), items:String(x.items||"").slice(0,20000)})), pre:pre.slice(0,30), at:Date.now(), mode:sub?"review":r?(suggest?"change":"edit"):"new"};
+      if(!DR.id) DR.id="d-"+newId();
+      try{ await db.collection("drafts").doc(DR.id).set(d); DRAFTS[DR.id]=d; const ds=document.getElementById("ed-dsaved"); if(ds) ds.textContent="✓ Draft saved "+new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}); }catch(e){} };
+    if(feat("drafts")){ const later=()=>{ clearTimeout(DR.timer); DR.timer=setTimeout(saveDraft, 1200); }; F.addEventListener("input", later); F.addEventListener("change", later);
+      F.querySelectorAll("[data-rm],[data-mv],[data-add],#ed-join").forEach(b=>b.addEventListener("click", later));
+      const act=F.querySelector(".ed-actions"); if(act && !F.querySelector("#ed-dsaved")) act.insertAdjacentHTML("beforeend", `<span class="hint" id="ed-dsaved">${DR.id?"✓ Draft":""}</span>`);
+      draftsLoad().then(()=>{ const box=document.getElementById("ed-drafts"); if(!box || DR.id) return;
+        const mine=Object.entries(DRAFTS).filter(([id,d])=>id!==DR.id && (draftWhat.subId ? d.subId===draftWhat.subId : draftWhat.rid ? d.rid===draftWhat.rid : false)).sort((a,b)=>b[1].at-a[1].at);
+        if(mine.length) box.innerHTML=`<div class="note-box">📝 You have ${mine.length===1?"a draft":mine.length+" drafts"} of this recipe, last from ${esc(fmtWhen(mine[0][1].at))}. <a class="link" href="#draft-${esc(mine[0][0])}">Open ${mine.length===1?"it":"the newest"}</a>${mine.length>1?` · <a class="link" href="#drafts">See all</a>`:""}</div>`; }); }
+    const draftDone=()=>{ DR.done=true; clearTimeout(DR.timer); if(DR.id && db){ db.collection("drafts").doc(DR.id).delete().catch(()=>{}); delete DRAFTS[DR.id]; } };
+    const submitInner=async e=>{
       e.preventDefault(); sync();
-      const err=F.querySelector("#ed-err"); const fail=m=>{err.textContent=m; err.hidden=false;};
+      const err=F.querySelector("#ed-err"); const fail=m=>{err.textContent=m; err.hidden=false; if(feat("drafts")){ toast(m); err.scrollIntoView({block:"center", behavior:"smooth"}); } };
+      // drafts: when saving fails, say what the problem was (and show the details on tap)
+      const failWhy=(x, verb)=>{ if(!feat("drafts")) return fail(verb==="send" ? "Couldn't send. Check your internet connection and try again." : "Couldn't save. Check your internet connection and try again.");
+        const w=saveWhy(x); err.innerHTML=`<b>Couldn't ${verb==="send"?"send":"save"}.</b> ${esc(w.msg)} Your draft is kept.<details class="ed-why"><summary>What went wrong</summary><code>${esc(w.detail)}</code></details>`; err.hidden=false;
+        toast(`Couldn't ${verb==="send"?"send":"save"} – ${w.short}`); err.scrollIntoView({block:"center", behavior:"smooth"}); };
       const t=F.querySelector("#ed-t").value.trim();
       let c = sel.value==="__new" ? cn.value.trim() : sel.value;
       if(!t) return fail("Enter the recipe name.");
@@ -5909,8 +5937,8 @@ function editor(r, cat, sub, draft){
         try{ await db.collection("submissions").doc(sub.id).update(Object.assign({c:d.c,t:d.t,by:d.by,n:d.n,pre:d.pre,kind:d.kind,time:d.time,serves:d.serves,sec:d.sec,s:d.s, ...(d.also?{also:d.also}:{}), fixedBy:myName(), fixedAt:Date.now(), revs}, back, recode));
           if(recode.code==="") touchHold(sub.code);
           if(back.stage) notifyWatchers("watch-proof", `${sub.t} was edited`, `${myName()} edited it, so it needs to be proofread again.`, "#proof", "pencil2");
-          toast(back.stage?"Saved. It was edited, so it goes back to Need to proofread.":"Saved"); location.hash=back.stage||stageOf(sub); }
-        catch(e){ btn0.disabled=false; btn0.textContent="Save changes"; fail("Couldn't save. Check your internet connection and try again."); }
+          draftDone(); toast(back.stage?"Saved. It was edited, so it goes back to Need to proofread.":"Saved"); location.hash=back.stage||stageOf(sub); }
+        catch(e){ btn0.disabled=false; btn0.textContent="Save changes"; failWhy(e, "save"); }
         return;
       }
       if(suggest && !editOf && sendToMissing("ed-sendto")) return;
@@ -5935,10 +5963,11 @@ function editor(r, cat, sub, draft){
           await db.collection("submissions").doc("s-"+newId()).set({...(cardId?{cardId}:{}), ...(cu?{creditUid:cu}:{}), ...(gv?{giver:creditByText(gv)}:{}), ...(gl&&gl.length?{givers:gl, creditUids:gl.map(g=>g.uid).filter(Boolean)}:{}), c:d.c,t:d.t,by:d.by,n:d.n,pre:d.pre,kind:d.kind,time:d.time,serves:d.serves||"",sec:d.sec,s:d.s, ...(d.also&&d.also.length?{also:d.also}:{}), ...(d.meals&&d.meals.length?{meals:d.meals}:{}), ...(d.dish&&d.dish.length?{dish:d.dish}:{}), uid:actUid(), byName:actName(), status:"pending", stage:to==="hu"?"yoely":to, ...(to==="hu"?{hu:true}:{}), ...(to!=="proof"?{sentTo:to}:{}), ...((to==="yoely"||to==="hu")&&feat("private")?{priv:true}:{}), created:Date.now(), revs:[{by:actName(), uid:actUid(), at:Date.now(), s:d.s, t:d.t}], editOf, ...(rqDraft&&rqDraft.id?{rq:rqDraft.id}:{}), ...(draft&&draft.dropOf?{dropOf:draft.dropOf}:{})});
           if(draft && draft.fromSub) db.collection("submissions").doc(draft.fromSub).delete().catch(()=>{});
           { const eb = isTeam() && target ? editedBack(target, Date.now()) : null; if(eb) await db.collection("recipes").doc(target.id).update(eb).catch(()=>{}); }
+          draftDone();
           if(to!=="proof"){ sentNotice(to, 1, myName()); toast(`Sent to ${INBOX_NAME[to]}.`); location.hash = to; }
           else { notifyWatchers("watch-proof", editOf ? `${myName()} requested a change` : `New recipe from ${myName()}`, `“${editOf&&target?target.t:t}” needs to be proofread.`, "#proof", editOf?"pencil2":"cookie");
           toast("Sent. It will be proofread, approved and released."); location.hash = may("proofread") ? "proof" : "mine"; }
-        }catch(e){ btn0.disabled=false; btn0.textContent="Send for approval"; fail("Couldn't send. Check your internet connection and try again."); }
+        }catch(e){ btn0.disabled=false; btn0.textContent="Send for approval"; failWhy(e, "send"); }
         return;
       }
       if(!recipesOnline) return fail("Put the recipes online first, from the home page.");
@@ -5966,10 +5995,17 @@ function editor(r, cat, sub, draft){
           await saveVersion(rec, b?"Edited":"Added"); }
         if(sub) await db.collection("submissions").doc(sub.id).update({status:"approved", recipeId:id, decided:Date.now()});
         if(rqDraft && rqDraft.id) db.collection("requests").doc(rqDraft.id).update({status:"done", recipeId:id, decided:Date.now()}).catch(()=>{});
-        toast(sub?"Recipe approved and published":r?"Changes saved":"Recipe added"); location.hash=id;
+        draftDone(); toast(sub?"Recipe approved and published":r?"Changes saved":"Recipe added"); location.hash=id;
       }
-      catch(e){ btn.disabled=false; btn.textContent=sub?"Approve and publish":r?"Save changes":"Add recipe"; fail("Couldn't save. Check your internet connection and try again."); }
+      catch(e){ btn.disabled=false; btn.textContent=sub?"Approve and publish":r?"Save changes":"Add recipe"; failWhy(e, "save"); }
     };
+    // drafts (editsafe): Save never fails silently – any problem is shown, and the draft is kept
+    F.onsubmit = !feat("drafts") ? submitInner : async e=>{ e.preventDefault();
+      try{ await submitInner(e); }
+      catch(x){ const b=F.querySelector(".primary"); if(b){ b.disabled=false; b.textContent=sub?"Approve and publish":r?(suggest?"Send for approval":"Save changes"):(suggest?"Send for approval":"Add recipe"); }
+        const er=F.querySelector("#ed-err"), w=saveWhy(x); er.innerHTML=`<b>Couldn't save.</b> ${esc(w.msg)} Your draft is kept.<details class="ed-why"><summary>What went wrong</summary><code>${esc(w.detail)}</code></details>`; er.hidden=false; er.scrollIntoView({block:"center"}); toast("Couldn't save – "+w.short);
+        try{ reportError && reportError("save: "+(x&&x.message||x)); }catch(_){} } };
+    if(DR.resK){ const k=DR.resK; DR.resK=null; redraw(k); }
   };
   draw();
   if(isNew) document.getElementById("ed-t").focus();
@@ -6806,6 +6842,43 @@ async function credPhotos(){ const box=document.getElementById("cred-photos"); i
     if(!q.docs.length) return;
     box.innerHTML=`<div class="section-head" style="margin-top:24px"><h2 style="font-size:22px">Photos credited to you</h2><p>${q.docs.length}</p></div><div class="ph-grid">${q.docs.map(d=>{ const p=d.data();
       return `<a class="ph" href="#${esc(p.recipeId||"")}"><img src="${p.thumb}" alt="${esc(p.recipeTitle||"Photo")}" loading="lazy"><span class="hint">${esc(p.recipeTitle||"")}</span></a>`; }).join("")}</div>`; }catch(e){} }
+// drafts: My drafts – every draft kept while typing (as many as you like); open one to go on, or delete it
+let DRAFTS = {}, draftsLoaded = null, EDIT_RESUME = null;
+// What went wrong when saving, in plain words (and the technical detail for "What went wrong")
+function saveWhy(x){ const code=String((x&&x.code)||"").replace(/^firestore\//,""), m=String((x&&x.message)||x||"unknown");
+  const detail=(code?code+": ":"")+m.slice(0,300);
+  if(!navigator.onLine || code==="unavailable") return {short:"no internet connection", msg:"There's no connection to the cookbook right now. Check the internet (Wi-Fi or data) and tap Save again.", detail};
+  if(code==="permission-denied") return {short:"no permission for this change", msg:`The cookbook didn't allow this change for your account – you may not have permission to save it this way (for example, moving it to another category or changing who sees it). Ask ${ADMIN_NAME} to check your permissions in Employee settings.`, detail};
+  if(code==="deadline-exceeded") return {short:"the connection is too slow", msg:"The connection was too slow and the save didn't finish. Try again in a moment.", detail};
+  if(code==="resource-exhausted" || /too large|exceeds the maximum/i.test(m)) return {short:"the recipe is too big", msg:"The recipe is too big to save – usually a very long box or a big pasted picture. Shorten it and try again.", detail};
+  if(code==="invalid-argument") return {short:"something in it isn't allowed", msg:"Something in the recipe can't be saved (an empty or odd box). Check each box and try again.", detail};
+  if(code==="unauthenticated") return {short:"you're signed out", msg:"You're signed out. Sign in again – your draft is kept – then tap Save.", detail};
+  if(x instanceof TypeError || x instanceof ReferenceError) return {short:"a problem in the app", msg:`The app had a problem with this page. Reload the page and open the draft from My drafts, then save again. If it keeps happening, tell ${ADMIN_NAME}.`, detail};
+  return {short:"something went wrong", msg:`Something went wrong. Try again; if it keeps happening, tell ${ADMIN_NAME} what “What went wrong” says.`, detail}; }
+function draftsLoad(force){ if(!db || !me) return Promise.resolve(DRAFTS); if(draftsLoaded && !force) return draftsLoaded;
+  return draftsLoaded = db.collection("drafts").where("uid","==",me).get().then(q=>{ DRAFTS={}; q.docs.forEach(d=>DRAFTS[d.id]=d.data()); return DRAFTS; }).catch(()=>{ draftsLoaded=null; return DRAFTS; }); }
+function draftWhatText(d){ const r=d.rid&&findAny(d.rid);
+  return d.mode==="review" ? "Reviewing a recipe in an inbox" : d.rid ? (d.mode==="change"?"Change to ":"Edit of ")+"“"+((r&&r.t)||"a recipe")+"”" : "New recipe"; }
+async function draftsPage(){
+  app.innerHTML=`<section class="wrap"><div class="section-head"><h2>📝 My drafts</h2><p>Everything you type in a recipe is kept here as a draft until you save it.</p></div><div id="dr-list"><p class="hint">Loading…</p></div></section>`;
+  await draftsLoad(true); const L=document.getElementById("dr-list"); if(!L) return;
+  const all=Object.entries(DRAFTS).sort((a,b)=>b[1].at-a[1].at);
+  L.innerHTML = all.length ? `<ul class="dr-list">${all.map(([id,d])=>`<li class="panel-a"><a href="#draft-${esc(id)}"><b>${esc(d.t||"Untitled recipe")}</b><span class="hint">${esc(draftWhatText(d))} · ${esc(fmtWhen(d.at))}</span></a>
+      <div class="row"><a class="btn sm solid" href="#draft-${esc(id)}">Open</a><button type="button" class="btn sm" data-drdel="${esc(id)}">Delete</button></div></li>`).join("")}</ul>`
+    : `<div class="empty">No drafts. When you start writing a recipe, it's kept here by itself until you save it.</div>`;
+  L.querySelectorAll("[data-drdel]").forEach(b=>b.onclick=async()=>{ const id=b.dataset.drdel;
+    if(b.dataset.sure!=="1"){ b.dataset.sure="1"; b.textContent="Tap again to delete"; b.classList.add("warn"); return; }
+    try{ await db.collection("drafts").doc(id).delete(); delete DRAFTS[id]; toast("Draft deleted"); draftsPage(); }catch(e){ toast("Couldn't delete. Check your connection."); } });
+}
+async function openDraft(id){
+  await draftsLoad(); let d=DRAFTS[id];
+  if(!d){ try{ const x=await db.collection("drafts").doc(id).get(); if(x.exists) d=DRAFTS[id]=x.data(); }catch(e){} }
+  if(!d){ app.innerHTML=`<section class="wrap"><div class="empty">This draft isn't here anymore. <a class="link" href="#drafts">My drafts</a></div></section>`; return; }
+  const sb = d.subId ? subs.find(x=>x.id===d.subId) : null, r = !sb && d.rid ? RECIPES.find(x=>x.id===d.rid) : null;
+  if(d.subId && !sb){ app.innerHTML=`<section class="wrap"><div class="empty">The recipe this draft was for isn't waiting in an inbox anymore. <a class="link" href="#drafts">My drafts</a></div></section>`; return; }
+  EDIT_RESUME = {id, k:d.k||{}, secs:d.secs||[], pre:d.pre||[]};
+  editor(r||null, d.cat||(d.k&&d.k.c)||"", sb||null, !r && !sb && d.rid ? {editOf:d.rid, s:[], t:"", c:(d.k&&d.k.c)||""} : undefined);
+}
 function minePage(){
   const label = s => s.status==="approved" ? `<span class="pill ok">In the cookbook</span>` : s.status==="rejected" ? `<span class="pill no">Not approved</span>`
     : `<span class="pill wait">${s.proofNote&&stageOf(s)==="proof"?"Being fixed":({proof:"Being proofread",yoely:"In "+YO()+"",kosher:"Being checked in Not kosher",approve:"Waiting for approval",release:"Approved, about to be released"})[stageOf(s)]}</span>`;
@@ -9631,6 +9704,8 @@ function routePage(){
   if(h.startsWith("review-") && mayInboxes()){ const sb=subs.find(x=>x.id===h.slice(7)&&x.status==="pending"); if(sb){ q.value=""; editor(null,null,sb); window.scrollTo(0,0); return; } }
   if(h.startsWith("mysub-") && feat("minewait")){ q.value=""; mySubPage(h.slice(6)); window.scrollTo(0,0); return; }
   if(h==="mine"){ q.value=""; minePage(); window.scrollTo(0,0); return; }
+  if(feat("drafts") && !offline && me && h==="drafts"){ q.value=""; draftsPage(); window.scrollTo(0,0); return; }
+  if(feat("drafts") && !offline && me && h.startsWith("draft-")){ q.value=""; openDraft(h.slice(6)); window.scrollTo(0,0); return; }
   if(!offline && (h==="scan" || h.startsWith("scan-"))){ q.value=""; scanPage(CATS.find(x=>slug(x)==="c-"+h.slice(5))); window.scrollTo(0,0); return; }
   if(!offline && (h==="new" || h.startsWith("new-"))){ q.value=""; editor(null, CATS.find(x=>slug(x)==="c-"+h.slice(4))); window.scrollTo(0,0); return; }
   if(h==="favorites"){ q.value=""; favorites(); window.scrollTo(0,0); return; }

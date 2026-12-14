@@ -759,6 +759,16 @@ await check('…an admin can', assertSucceeds(setDoc(doc(ADM, 'nutrition', 'r3')
 await check('…an employee with "Edit recipes directly" can', assertSucceeds(setDoc(doc(as('ed2'), 'nutrition', 'r4'), NU)));
 await check('…and customers still read them', assertSucceeds(getDoc(doc(PUB, 'nutrition', 'r3'))));
 
+// 5.33 drafts: only yours
+const DRF = { uid: 'pub', rid: '', subId: '', cat: 'Cakes', t: 'My cake', k: { t: 'My cake' }, secs: [{ ing: true, h: '', items: 'flour' }], pre: [], at: 1, mode: 'new' };
+await check('a member can keep a draft', assertSucceeds(setDoc(doc(PUB, 'drafts', 'd1'), DRF)));
+await check('…and read it back', assertSucceeds(getDoc(doc(PUB, 'drafts', 'd1'))));
+await check("…but not as someone else", assertFails(setDoc(doc(PUB, 'drafts', 'd2'), { ...DRF, uid: 'emp' })));
+await check("others can't read it", assertFails(getDoc(doc(EMP, 'drafts', 'd1'))));
+await check("others can't take it over", assertFails(setDoc(doc(EMP, 'drafts', 'd1'), { ...DRF, uid: 'emp' })));
+await check("others can't delete it", assertFails(deleteDoc(doc(EMP, 'drafts', 'd1'))));
+await check('…but its owner can', assertSucceeds(deleteDoc(doc(PUB, 'drafts', 'd1'))));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
