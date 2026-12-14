@@ -273,9 +273,14 @@ service cloud.firestore {
     // AI menus: each one made, and the 👍/👎 its maker gave it. Everyone signed in may read them (no names inside),
     // so the AI can learn from the whole family; only the maker rates their own.
     // 5.30 calories: each recipe's servings and calories, worked out by the AI from the ingredients (h = their fingerprint)
+    function calTeamOn() {
+      let f = /databases/$(database)/documents/meta/features;
+      return exists(f) && get(f).data.get('on', {}).get('calteam', false) == true;
+    }
     match /nutrition/{id} {
       allow read: if signedIn();
-      allow create, update: if approvedMember()
+      // 5.32 calteam (once approved): only those who may edit recipes save calories (worked out by the AI, never typed in)
+      allow create, update: if (calTeamOn() ? extra('editdirect') : approvedMember())
         && request.resource.data.keys().hasOnly(['serv', 'per', 'total', 'cal', 'h', 'at', 'v'])
         && request.resource.data.serv is int && request.resource.data.serv >= 1 && request.resource.data.serv <= 500
         && request.resource.data.total is int && request.resource.data.total >= 0 && request.resource.data.total <= 200000

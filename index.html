@@ -1518,7 +1518,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.31";
+const WEB_VERSION = "5.32";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1619,6 +1619,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["calteam","5.32","2026-12-14","Only recipe editors work out calories","Only people who may edit recipes (admins, and employees with “Edit recipes directly” and AI) can have calories worked out or worked out again. Whenever a recipe is saved with changed ingredients or servings, its calories are worked out again by themselves. Nobody types calories in by hand. Everyone else still sees the calories once they're worked out. (From the weekly check-up.)", false],
   ["partjoin","5.31","2026-12-09","Combine recipe parts","In the recipe editor, ✕ now removes a part (before, it stopped with an error and nothing changed). When a recipe shows Part 1 and Part 2, a new “Combine into one part” button puts all the ingredients first and all the steps after them, so it becomes one part. Save to keep it.", false],
   ["calories","5.30","2026-12-09","Calories on every recipe","Every recipe shows how many servings it makes and about how many calories are in a serving (at the top), and the calories of the whole recipe (at the bottom). The AI works it out from the ingredients the first time the recipe is opened, and again if the ingredients change. Admins can work out all recipes at once from the bottom of any recipe.", false],
   ["dietmenu","5.29","2026-12-09","Menus for a diet","In Menu ideas (Kitchen tools → Menu ideas & diets) you can pick a diet – low carb, keto, gluten-free, dairy-free, vegetarian, vegan, low fat, low sugar, low salt, Mediterranean, high protein, light, paleo, nut-free – or type any other diet. The AI then makes the menu only from recipes that fit it, and suggests a dish that fits where the cookbook has none. Save it as your menu and it shows the diet in My menus, which also has a “Make a menu for a diet” button.", false],
@@ -2900,7 +2901,10 @@ function nutrLoad(){ if(NUTR) return Promise.resolve(NUTR); if(!db) return Promi
 const nutrOf = r => { const n=NUTR&&NUTR[r.id]; return n && n.h===nutrHash(r) && n.serv>0 ? n : null; };
 const nutrTodo = () => RECIPES.filter(r=>(r.s||[]).some(x=>x[0]) && !nutrOf(r));
 const fmtCal = n => Math.round(n).toLocaleString();
-const mayCalc = () => !offline && !!db && !!FIREBASE_CONFIG && !!me && !viewingAs();
+// calteam: only people who may edit recipes (and use AI) work calories out; everyone else sees what they worked out.
+// Calories are never typed in by hand. They're worked out again whenever the recipe is saved with changes.
+const mayCalc = () => !offline && !!db && !!FIREBASE_CONFIG && !!me && !viewingAs() && (!feat("calteam") || (can("ai") && may("edit")));
+const recalcAfterSave = rec => { if(feat("calteam") && feat("calories") && mayCalc() && rec && rec.id && (rec.s||[]).some(x=>x[0]) && !nutrOf(rec)) calcCalories([rec]).catch(()=>{}); };
 async function calcCalories(list){
   const lines=list.map(r=>`${r.id} | ${r.t.replace(/^Untitled: /,"")} | ${(r.serves||"").trim()||"not given"} | ${(r.s||[]).filter(x=>x[0]).flatMap(x=>x[2]).join("; ").slice(0,900)}`).join("\n");
   const res=await askReader([`You are a nutrition helper for a kosher family cookbook. For each recipe below (id | title | servings as written | ingredients), estimate:
@@ -2938,7 +2942,7 @@ async function drawCalories(r, sx){
   const left=isAdmin()&&mayCalc() ? nutrTodo().length : 0;
   bot.hidden=false; bot.innerHTML=`<div class="cal-box"><b>🔥 Calories</b>
       <p><b>${fmtNum(servN)}</b> ${per==="serving"?(servN===1?"serving":"servings"):esc(per)+(servN===1?"":"s")} · about <b>${fmtCal(n.cal)}</b> calories per ${esc(per)} · about <b>${fmtCal(n.total*x)}</b> calories in the whole recipe${x!==1?` (at ${fmtNum(x)}×)`:""}</p>
-      <p class="hint">Estimated from the ingredients – a guide, not exact.${isAdmin()&&mayCalc()?` <button type="button" class="link" id="cal-redo">Work it out again</button>`:""}</p>
+      <p class="hint">Estimated from the ingredients – a guide, not exact.${(feat("calteam")||isAdmin())&&mayCalc()?` <button type="button" class="link" id="cal-redo">Work it out again</button>`:""}</p>
       ${left?`<p class="hint"><button type="button" class="btn sm" id="cal-all">Work out calories for all recipes (${left} left)</button> <span id="cal-all-st"></span></p>`:""}</div>`;
   const redo=document.getElementById("cal-redo"); if(redo) redo.onclick=async()=>{ redo.disabled=true; redo.textContent="Working…"; try{ await calcCalories([r]); }catch(e){ toast("The AI couldn't do it right now. Try again in a minute."); } drawCalories(r, sx); };
   const all=document.getElementById("cal-all"); if(all) all.onclick=async()=>{ const st=document.getElementById("cal-all-st"), todo=nutrTodo(); all.disabled=true; let done=0;
@@ -5957,6 +5961,7 @@ function editor(r, cat, sub, draft){
         } else
         if(gl!==undefined) tellCredited(glBefore, gl, rec.t, "#"+id);
         await db.collection("recipes").doc(id).set(Object.assign(toDoc(rec), rec.creditUid===""?{creditUid:""}:{}, rec.giver===""?{giver:""}:{}, editedBack(r||target, Date.now())||{}), {merge:true});
+        nutrLoad().then(()=>recalcAfterSave(Object.assign({id}, toDoc(rec))));
         { const b=r||target; if(b && !(await db.collection("versions").where("rid","==",b.id).get().then(q=>q.size).catch(()=>1))) await saveVersion(b, "Before this history was kept", {by:"", uid:""});
           await saveVersion(rec, b?"Edited":"Added"); }
         if(sub) await db.collection("submissions").doc(sub.id).update({status:"approved", recipeId:id, decided:Date.now()});
@@ -6313,6 +6318,7 @@ async function approveSub(sub, pub){
   if(sub.code && sub.code!==rec.code) touchHold(sub.code);   // its number wasn't used (moved category): kept for a year
   withHistory(rec, tgt, tgt?"changed":"added", sub.byName);
   await db.collection("recipes").doc(rec.id).set(Object.assign(toDoc(rec), tgt && tgt.code && tgt.code!==rec.code ? {oldCodes:freeCode(tgt, rec.code)} : {}), {merge:true});
+  nutrLoad().then(()=>recalcAfterSave(Object.assign({id:rec.id}, toDoc(rec))));
   if(tgt && !(await db.collection("versions").where("rid","==",tgt.id).get().then(q=>q.size).catch(()=>1))) await saveVersion(tgt, "Before this history was kept", {by:"", uid:""});
   await saveVersion(rec, (tgt?"Change released":"Added")+(rec.pub===false?" for the team only":" to the public"), {revs:subRevs(sub).map(x=>({by:x.by||"", uid:x.uid||"", at:x.at||0, s:x.s||[]})), from:sub.byName||""});
   // A merge can ask for the other recipe to go: admins delete it now; otherwise it waits in Needs admin approval

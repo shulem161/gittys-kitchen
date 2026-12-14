@@ -747,6 +747,18 @@ await check("…not someone else's", assertFails(setDoc(doc(PUB, 'quiet', 'adm')
 await check('admins choose Coming up recipes', assertSucceeds(setDoc(doc(ADM, 'meta', 'comingup'), { picks: { chanukah: { add: ['r1'], drop: [] } } })));
 await check("…members can't", assertFails(setDoc(doc(PUB, 'meta', 'comingup'), { picks: {} })));
 
+// 5.30 / 5.32 calories
+const NU = { serv: 8, per: 'slice', total: 2000, cal: 250, h: 'abc', at: 1, v: 1 };
+await check('a customer can read calories', assertSucceeds(getDoc(doc(PUB, 'nutrition', 'r1'))));
+await check('before 5.32 is approved, a customer may save calories', assertSucceeds(setDoc(doc(PUB, 'nutrition', 'r1'), NU)));
+await check('…but not odd fields', assertFails(setDoc(doc(PUB, 'nutrition', 'r1'), { ...NU, x: 1 })));
+await check('the owner approves 5.32', assertSucceeds(setDoc(doc(OWN, 'meta', 'features'), { on: { nk: true, calteam: true }, by: 'Owner', at: 2 })));
+await check("then a customer can't save calories", assertFails(setDoc(doc(PUB, 'nutrition', 'r2'), NU)));
+await check("…nor an employee who can't edit recipes", assertFails(setDoc(doc(EMP, 'nutrition', 'r2'), NU)));
+await check('…an admin can', assertSucceeds(setDoc(doc(ADM, 'nutrition', 'r3'), NU)));
+await check('…an employee with "Edit recipes directly" can', assertSucceeds(setDoc(doc(as('ed2'), 'nutrition', 'r4'), NU)));
+await check('…and customers still read them', assertSucceeds(getDoc(doc(PUB, 'nutrition', 'r3'))));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
