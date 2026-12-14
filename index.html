@@ -1521,7 +1521,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.35";
+const WEB_VERSION = "5.36";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1622,6 +1622,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["writeinscan","5.36","2026-12-14","Write a recipe inside Scan a recipe","“Write it yourself” is now a button inside Scan a recipe (next to Take a photo and Choose a file) instead of its own tile on the home page. People who can't scan still get the Write a recipe tile.", false],
   ["writenew","5.35","2026-12-14","Write a recipe from the home page","Next to “Scan a recipe” on the home page there's now “Write a recipe”, to type a new recipe in yourself (it's kept as a draft while you type).", false],
   ["samecat","5.34","2026-12-14","No more “Cakes 1” or “Sauce”","Categories that are really the same – “Cakes 1” next to “Cakes”, “Drinks 1” next to “Drinks”, “Sauce” next to “Sauces” – now show as one, in Categories, in “Also in” and everywhere else. Their recipes show in the real category, and move there for good the next time they're saved. Uploads also land in the real category.", false],
   ["drafts","5.33","2026-12-14","Drafts, and Save never fails silently","Whatever you type in a recipe (new, edit, change request or inbox review) is kept as a draft by itself a moment after you type, so nothing is lost. You can have as many drafts as you like: they're in the menu under My drafts, where you can open one to go on, or delete it. When you save the recipe, it's saved for everyone and its draft is removed. If saving ever goes wrong, a message now says what the problem was – no internet, no permission for that change, too big, signed out… – with “What went wrong” to tap for the details (before, sometimes nothing happened), and the draft is kept. Also fixes ✕ on a part, which could leave the Save button doing nothing.", false],
@@ -2629,8 +2630,8 @@ function home(){
     ${f.length?`<div class="section-head"><h2>Your favorites</h2><p><a class="link" href="#favorites">See all ${f.length}</a></p></div>
     <div class="grid">${f.slice(0,4).map(card).join("")}</div>`:""}
     ${(rt => rt.trim() ? `<div class="section-head"><h2>Recipes</h2><p>${feat("writenew")?"Scan one in, write one or ask for one":"Scan one in or ask for one"}</p></div><div class="cats tools recipe-tools">${rt}</div>` : "")(`
-      ${offline||(may("edit")&&!recipesOnline)||!can("ai")||!can("suggest")?"":`<a class="cat" href="#scan"><div class="ic">${TOOL_IC.scan}</div><div class="tool-txt"><h3>Scan a recipe</h3><span>Photo, PDF or Word</span></div></a>`}
-      ${feat("writenew") && !offline && !(may("edit")&&!recipesOnline) && (can("suggest")||may("edit")) ? `<a class="cat" href="#new"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div><div class="tool-txt"><h3>Write a recipe</h3><span>Type it in yourself</span></div></a>` : ""}
+      ${offline||(may("edit")&&!recipesOnline)||!can("ai")||!can("suggest")?"":`<a class="cat" href="#scan"><div class="ic">${TOOL_IC.scan}</div><div class="tool-txt"><h3>Scan a recipe</h3><span>${feat("writeinscan")?"Photo, PDF, Word – or write it":"Photo, PDF or Word"}</span></div></a>`}
+      ${feat("writenew") && !(feat("writeinscan") && !(may("edit")&&!recipesOnline) && can("ai") && can("suggest")) && !offline && !(may("edit")&&!recipesOnline) && (can("suggest")||may("edit")) ? `<a class="cat" href="#new"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div><div class="tool-txt"><h3>Write a recipe</h3><span>Type it in yourself</span></div></a>` : ""}
       ${offline||!can("requests")||isPublic()?"":`<a class="cat" href="#requests"><div class="ic">${TOOL_IC.ask}</div><div class="tool-txt"><h3>${may("answer")?"Recipe requests":"Request a recipe"}</h3><span>${may("answer")?(openRequests()?`${openRequests()} waiting`:"What the family asks for"):"Ask for any recipe"}</span></div></a>`}
     `)}
     <div class="section-head"><h2>Kitchen tools</h2><p>Measure and plan</p></div>
@@ -7948,6 +7949,7 @@ function scanPage(cat){
         <label class="primary scan-btn" for="scan-cam"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Take a photo</label>
         <label class="btn scan-btn2" for="scan-file"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg>Choose photos</label>
         <label class="btn scan-btn2" for="scan-doc">Choose a file</label>
+        ${feat("writeinscan")?`<a class="btn scan-btn2" href="#new${cat?"-"+esc(slug(cat).slice(2)):""}">✏️ Write it yourself</a>`:""}
       </div>
       <input id="scan-cam" type="file" accept="image/*" capture="environment" hidden>
       <input id="scan-file" type="file" accept="image/*" multiple hidden>
