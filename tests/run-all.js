@@ -942,10 +942,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*119 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 119));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*121 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 121));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 119, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 121, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +956,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /118/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /120/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1725,6 +1725,13 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const veg = await A.evaluate(() => { MENU_DIET = {k: 'vegetarian'}; const m = localMenu('', ['Main dish', 'Soup', 'Dessert'], []); MENU_DIET = null; return m.courses.map(c => RECIPES.find(x => x.id === c.recipeId)).filter(Boolean).every(x => kindOf(x) !== 'meat' && kindOf(x) !== 'fish'); });
       await A.evaluate(() => { askReader = window.__ar2; store('gk-diet', {}); });
       ok('Menu ideas can be made for a diet, and the saved menu shows its diet', r.prompt && /Keto/.test(r.line) && saved && listed && veg, {r, saved, listed, veg}); }
+    // writenew: Write a recipe next to Scan a recipe on the home page
+    { await A.goto(F + '#'); await A.waitForTimeout(600); const n = await A.locator('.recipe-tools a[href="#new"]:has-text("Write a recipe")').count();
+      ok('the home page has Write a recipe next to Scan a recipe', n === 1, n); }
+    // samecat: "Cakes 1" / "Sauce" show as "Cakes" / "Sauces"
+    { const r = await A.evaluate(() => { const m = buildSameCat([{c: 'Cakes'}, {c: 'Cakes 1'}, {c: 'Drinks 1'}, {c: 'Drinks'}, {c: 'Sauce'}, {c: 'Sauces'}, {c: 'Sauces'}, {c: 'Cookies', also: ['Cookies 1']}, {c: 'Soups'}, {c: 'Salads'}]);
+        return {cakes: m.get('Cakes 1'), drinks: m.get('Drinks 1'), sauce: m.get('Sauce'), cookies: m.get('Cookies 1'), soups: m.has('Soups'), salads: m.has('Salads'), n: m.size}; });
+      ok('the same category under two names (Cakes 1, Sauce) shows as one', r.cakes === 'Cakes' && r.drinks === 'Drinks' && r.sauce === 'Sauces' && r.cookies === 'Cookies' && !r.soups && !r.salads && r.n === 4, r); }
     // drafts: typing is kept as a draft; ✕ then Save works; Save removes the draft; many drafts
     { const oldN = await A.evaluate(() => (RECIPES.find(r => r.id === 'r-boston-cream-pie') || {}).n || '');
       await A.goto(F + '#edit-r-boston-cream-pie'); await A.waitForTimeout(700);
