@@ -642,6 +642,20 @@ body.viewing-as .bar{top:calc(env(safe-area-inset-top,0px) + 42px)}
 .tm-recipe{display:flex;gap:10px;align-items:center;margin:10px 0;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-decoration:none;color:var(--ink)}
 .tm-recipe .rc-th{width:44px;height:44px}.tm-recipe .rc-th span{display:block;width:100%;height:100%;background:center/cover;border-radius:10px}
 .tm-recipe small{display:block;color:var(--accent);font-weight:600}
+.scan-paste{margin-top:12px}.scan-paste textarea{width:100%}
+.chat-list{display:grid;gap:2px;padding:6px}.chat-row{display:flex;gap:12px;align-items:center}.chat-mid{display:grid;flex:1;min-width:0}.chat-mid .tm-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-av{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--paper);font-weight:700}
+.chat-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#25a244;vertical-align:middle}
+.chat-head{display:flex;gap:10px;align-items:center;margin:8px 0 10px}.chat-head h3{margin:0}
+.chat-msgs{list-style:none;margin:0;padding:0 0 150px;display:grid;gap:8px}.chat-msgs li{display:grid;justify-items:start;gap:2px}.chat-msgs li.me{justify-items:end}
+.chat-msgs li.me .tm-bub{border-radius:14px 14px 4px 14px;background:var(--accent);border-color:var(--accent);color:var(--paper)}.chat-msgs li.me .tm-bub a{color:inherit}
+.chat-flash .tm-bub{outline:3px solid #f0b429}.chat-from{display:block;font-size:12px;opacity:.8}
+.chat-quote{display:grid;text-align:left;width:100%;margin:0 0 6px;padding:6px 8px;border:0;border-left:3px solid #25a244;border-radius:8px;background:rgba(0,0,0,.08);color:inherit;font:inherit;font-size:13px;cursor:pointer}.chat-quote span{opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-ref{display:flex;gap:8px;align-items:center;margin:0 0 6px;padding:6px;border-radius:10px;background:rgba(0,0,0,.06);color:inherit;text-decoration:none}.chat-ref small{display:block;opacity:.8}.chat-ref .rc-th{width:40px;height:40px}
+.chat-compose{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));padding:8px 12px;background:var(--paper);border-top:1px solid var(--line);z-index:30;max-width:900px;margin:0 auto}
+.chat-row2{display:flex;gap:8px;align-items:flex-end}.chat-row2 textarea{flex:1;resize:none;min-height:40px;border-radius:20px;padding:9px 14px}
+.chat-pend{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 8px;margin-bottom:4px;border-left:3px solid #25a244;background:var(--bg);border-radius:6px}
+.chat-pick{margin-bottom:6px}.chat-pick input{width:100%}
 .tm-msgs{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
 .tm-msgs li{display:grid;justify-items:start;gap:2px}.tm-msgs li.me{justify-items:end}
 .tm-bub{max-width:85%;padding:9px 12px;border-radius:14px 14px 14px 4px;background:var(--bg);border:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
@@ -1521,7 +1535,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.36";
+const WEB_VERSION = "5.38";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1622,6 +1636,8 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["pasteai","5.38","2026-12-14","Paste a recipe, the AI fixes it","In Scan a recipe there's a new “📋 Paste a recipe” button: paste a recipe copied from a text message, WhatsApp, an email or a website, tap “Fix it with AI”, and it's set out neatly with its ingredients, steps and category, ready to check and add.", false],
+  ["teamchat","5.37","2026-12-14","Team messages like a texting app","Team messages now work like WhatsApp: one chat with each person (plus one for the whole team and one for the admins), with all your messages to each other in it and the newest at the bottom. Tap ↩ Reply on a message to answer it – the answer shows the message it refers to, and tapping that jumps to it. Tap 🍰 to attach a recipe; tapping it opens the recipe. “Ask the team” on a recipe goes into the chat with that recipe attached. Earlier conversations are put into the chat they belong to, in the order the messages came. Proofreading requests are still listed below the chats.", false],
   ["writeinscan","5.36","2026-12-14","Write a recipe inside Scan a recipe","“Write it yourself” is now a button inside Scan a recipe (next to Take a photo and Choose a file) instead of its own tile on the home page. People who can't scan still get the Write a recipe tile.", false],
   ["writenew","5.35","2026-12-14","Write a recipe from the home page","Next to “Scan a recipe” on the home page there's now “Write a recipe”, to type a new recipe in yourself (it's kept as a draft while you type).", false],
   ["samecat","5.34","2026-12-14","No more “Cakes 1” or “Sauce”","Categories that are really the same – “Cakes 1” next to “Cakes”, “Drinks 1” next to “Drinks”, “Sauce” next to “Sauces” – now show as one, in Categories, in “Also in” and everywhere else. Their recipes show in the real category, and move there for good the next time they're saved. Uploads also land in the real category.", false],
@@ -5175,7 +5191,7 @@ function watchTeam(){
   if(!unsubThreads) unsubThreads = db.collection("threads").where("members","array-contains",who()).onSnapshot(s=>{
     THREADS = s.docs.map(d=>Object.assign({id:d.id}, d.data())).sort((a,b)=>(b.updated||0)-(a.updated||0)); renderAcct();
     const h=location.hash;
-    if((h==="#team" || h.startsWith("#team-")) && !document.querySelector("#tm-reply:focus, #tn-text:focus")){ const y=window.scrollY; route(); window.scrollTo(0, h.startsWith("#team-") ? 0 : y); }
+    if((h==="#team" || h.startsWith("#team-") || h.startsWith("#chat-")) && !document.querySelector("#tm-reply:focus, #tn-text:focus, #chat-rq:focus")){ const y=window.scrollY; route(); window.scrollTo(0, h.startsWith("#team-") ? 0 : y); }
   }, ()=>{});
 }
 function stopTeam(){ if(unsubThreads){unsubThreads();unsubThreads=null} if(unsubTeam){unsubTeam();unsubTeam=null} THREADS=[]; TEAM=[]; }
@@ -5186,6 +5202,9 @@ function syncTeamNow(){
   if(!isAdmin() || !db || offline || !members.length) return;
   const list = members.filter(m=>m.status==="approved" && ["owner","admin","employee"].includes(roleOf(m))).map(m=>({uid:m.uid, name:m.name, role:roleOf(m)})).sort((a,b)=>byName(a.name,b.name));
   if(JSON.stringify(list)!==JSON.stringify(TEAM)){ TEAM=list; db.collection("meta").doc("team").set({list}).catch(()=>{}); }
+  // teamchat: the whole-team and admins chats take in whoever joins the team
+  if(feat("teamchat")) THREADS.filter(t=>t.chat==="team"||t.chat==="admins").forEach(t=>{ const rec=t.chat==="admins"&&t.id!=="chat_admins" ? chatRecips("adm-"+t.id.slice(9)) : recipientsFor(t.chat), mem=[...new Set([me, ...rec.map(x=>x.uid)])].sort();
+    if(mem.join()!==[...(t.members||[])].sort().join()){ const names={}; rec.forEach(x=>names[x.uid]=x.name); names[me]=myName(); db.collection("threads").doc(t.id).update({members:mem, names}).catch(()=>{}); } });
   // who hears about new recipe requests: every admin, and employees allowed to answer them
   const uids = members.filter(m=>m.status==="approved" && (["owner","admin"].includes(roleOf(m)) || (roleOf(m)==="employee" && permOf(m,"answer")))).map(m=>m.uid).sort();
   if(uids.join()!==lastReqWatch){ lastReqWatch=uids.join(); db.collection("meta").doc("reqwatch").set({uids}).catch(()=>{}); }
@@ -5266,13 +5285,14 @@ async function startThread(to, text, r, kind){
   notifyPeople(membersList, ttl, noticeText(text), "#team-"+ref.id, kind==="proof"?"pencil2":"speech_balloon");
   return ref.id;
 }
-async function replyThread(t, text){
+async function replyThread(t, text, m0){
   if(previewBlocked()) throw {code:"preview"};
-  const now=Date.now(), msgs=[...(t.msgs||[]), {by:me, name:myName(), text, at:now}].slice(-200), readAt=Object.assign({}, t.readAt||{}, {[me]:now});
+  const now=m0?m0.at:Date.now(), msgs=[...(t.msgs||[]), m0||{by:me, name:myName(), text, at:now}].slice(-200), readAt=Object.assign({}, t.readAt||{}, {[me]:now});
   await db.collection("threads").doc(t.id).update({msgs, updated:now, lastBy:me, readAt, done:false});
   Object.assign(t, {msgs, updated:now, lastBy:me, readAt, done:false});
-  if(adminUid && t.members.includes(adminUid) && adminUid!==me) notifyAdmin(`${myName()} replied`, noticeText(text), "#team-"+t.id, "speech_balloon");
-  notifyPeople(t.members, `${myName()} replied`, noticeText(text), "#team-"+t.id, "speech_balloon");
+  const ttl = t.chat ? `${myName()}${t.chat==="team"?" (to the team)":t.chat==="admins"?" (to the admins)":""}` : `${myName()} replied`, body = noticeText(text || (m0&&m0.ref ? "🍰 "+m0.ref.title : ""));
+  if(adminUid && t.members.includes(adminUid) && adminUid!==me) notifyAdmin(ttl, body, "#team-"+t.id, "speech_balloon");
+  notifyPeople(t.members, ttl, body, "#team-"+t.id, "speech_balloon");
 }
 function toSelect(id, dflt){
   const others=(TEAM.length?TEAM:[]).filter(x=>x.uid!==me), owner=others.find(x=>x.role==="owner");
@@ -5293,10 +5313,104 @@ function askTeamBox(r, btn, kind){
   btn.closest(".tools").after(box); document.getElementById("at-text").focus();
   document.getElementById("at-no").onclick=()=>box.remove();
   document.getElementById("at-send").onclick=async e=>{ const text=document.getElementById("at-text").value.trim(); if(!text){ document.getElementById("at-text").focus(); return; }
-    e.target.disabled=true; try{ const id=await startThread(document.getElementById("at-to").value, text, r, kind); box.remove(); toast("Sent"); location.hash="team-"+id; }
+    e.target.disabled=true;
+    if(feat("teamchat") && kind!=="proof"){ const to=document.getElementById("at-to").value;
+      try{ await sendChat(to, text, {ref:{kind:"recipe", id:r.id, title:r.t.replace(/^Untitled: /,"")}}); box.remove(); toast("Sent"); location.hash="chat-"+to; }catch(err){ e.target.disabled=false; toast("Couldn't send. Check your connection."); } return; }
+    try{ const id=await startThread(document.getElementById("at-to").value, text, r, kind); box.remove(); toast("Sent"); location.hash="team-"+id; }
     catch(err){ e.target.disabled=false; toast("Couldn't send. Check your connection."); } };
 }
+// teamchat: Team messages like a texting app – one chat with each person (and one for the whole team, one for the admins),
+// newest message at the bottom. Reply to a message (it shows the message you answered; tap it to jump there), and attach a
+// recipe (tap it to open the recipe). Proofreading requests keep their own page; older conversations are still listed.
+// The admins: admins have one chat among themselves; each employee has their own chat with all the admins
+// (admins see it as “<name> & the admins”, key "adm-<uid>")
+const chatKeyOf = t => t.chat==="team" ? "team" : t.chat==="admins" ? (t.id==="chat_admins" || !isAdmin() ? "admins" : "adm-"+t.id.slice(9)) : (t.members||[]).find(u=>u!==me) || me;
+const chatId = key => key==="team" ? "chat_team" : key==="admins" ? (isAdmin() ? "chat_admins" : "chat_adm_"+me) : key.startsWith("adm-") ? "chat_adm_"+key.slice(4) : "chat_"+[me, key].sort().join("_");
+const chatRecips = key => key.startsWith("adm-") ? [...recipientsFor("admins"), ...TEAM.filter(x=>x.uid===key.slice(4))] : recipientsFor(key);
+const chatName = key => key==="team" ? "Whole team" : key==="admins" ? (isAdmin() ? "All the admins" : "The admins") : key.startsWith("adm-") ? `${(TEAM.find(x=>x.uid===key.slice(4))||{}).name||"Someone"} & the admins` : ((TEAM.find(x=>x.uid===key)||{}).name || (()=>{ const t=THREADS.find(x=>x.id===chatId(key)); return t && (t.names||{})[key]; })() || "Someone");
+// Earlier conversations show inside the chat they belong to, in the order the messages came (nothing is moved in the data)
+const oldChatKey = t => t.chat || t.kind==="proof" ? null : t.to==="team" ? "team" : t.to==="admins" ? (isAdmin() && t.by && !TEAM.some(x=>x.uid===t.by && (x.role==="owner"||x.role==="admin")) ? "adm-"+t.by : "admins") : (t.members||[]).length===2 ? t.members.find(u=>u!==me) : (t.members||[]).length===1 ? me : null;
+const chatThreads = key => THREADS.filter(t=>t.id===chatId(key) || oldChatKey(t)===key);
+function chatMsgs(key){ return chatThreads(key).flatMap(t=>(t.msgs||[]).map((m,i)=>t.chat || i>0 || !t.rid ? m : Object.assign({ref:{kind:"recipe", id:t.rid, title:t.rtitle}}, m))).sort((a,b)=>(a.at||0)-(b.at||0)); }
+const chatLink = (s) => esc(s).replace(/https?:\/\/[^\s<]+/g, u=>`<a class="link" href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g,"<br>");
+async function sendChat(key, text, extra){
+  if(previewBlocked()) throw {code:"preview"};
+  const id=chatId(key), now=Date.now(), m=Object.assign({by:me, name:myName(), text, at:now}, extra||{});
+  let t=THREADS.find(x=>x.id===id);
+  if(!t){
+    const rec=chatRecips(key), names={[me]:myName()}; rec.forEach(x=>names[x.uid]=x.name);
+    const nt={by:me, members:[...new Set([me, ...rec.map(x=>x.uid)])], names, to:key.startsWith("adm-")?"admins":key, chat:(key==="team"||key==="admins"||key.startsWith("adm-"))?(key==="team"?"team":"admins"):"dm", rid:"", rtitle:"", subject:"",
+      msgs:[m], updated:now, lastBy:me, readAt:{[me]:now}, done:false, created:now};
+    try{ await db.collection("threads").doc(id).set(nt); t=Object.assign({id}, nt); THREADS.unshift(t); }
+    catch(e){ await new Promise(r=>setTimeout(r,1500)); t=THREADS.find(x=>x.id===id); if(!t) throw e; await replyThread(t, text, m); return id; }
+    const ttl=`${myName()}${key==="team"?" (to the team)":key==="admins"?" (to the admins)":""}`;   // admins writing in an “& the admins” chat reach that employee
+    if(adminUid && nt.members.includes(adminUid) && adminUid!==me) notifyAdmin(ttl, noticeText(text), "#team-"+id, "speech_balloon");
+    notifyPeople(nt.members, ttl, noticeText(text), "#team-"+id, "speech_balloon");
+    return id;
+  }
+  await replyThread(t, text, m); return id;
+}
+function chatListPage(){
+  const u=me, chats=THREADS.filter(t=>t.chat), topics=THREADS.filter(t=>!t.chat && t.kind!=="proof" && !oldChatKey(t)), proofs=THREADS.filter(t=>t.kind==="proof");
+  const keys=[...new Set([...chats.map(chatKeyOf), ...THREADS.map(oldChatKey).filter(Boolean), "team", ...(TEAM.some(x=>x.role==="owner"||x.role==="admin")?["admins"]:[]), ...TEAM.filter(x=>x.uid!==me).map(x=>x.uid)])];
+  const rowFor = key => { const ts=chatThreads(key), ms=chatMsgs(key), last=ms[ms.length-1], unread=ts.some(x=>isUnread(x,u)), t=ts.length?{updated:Math.max(...ts.map(x=>x.updated||0))}:null;
+    return {key, at:t?t.updated||0:0, html:`<a class="tm-row chat-row${unread?" unread":""}" href="#chat-${esc(key)}"><span class="chat-av">${key==="team"?"👥":key==="admins"?"⭐":esc((chatName(key)[0]||"?").toUpperCase())}</span>
+      <span class="chat-mid"><span class="tm-top"><b>${esc(chatName(key))}</b><span class="hint">${t?fmtWhen(t.updated):""}</span></span>
+      <span class="tm-sub">${last?`${esc(last.by===me?"You":last.name||"")}: ${esc(((last.ref?"🍰 "+last.ref.title+" ":"")+(last.text||"")).slice(0,80))}`:`<span class="hint">Start a chat</span>`}${unread?` <span class="chat-dot" aria-label="unread"></span>`:""}</span></span></a>`}; };
+  const rows=keys.map(rowFor).sort((a,b)=>b.at-a.at);
+  const old = t => { const last=(t.msgs||[])[(t.msgs||[]).length-1]||{}, unread=isUnread(t,u);
+    return `<a class="tm-row${unread?" unread":""}" href="#team-${esc(t.id)}"><div class="tm-top"><b>${esc(threadTitle(t))}</b><span class="hint">${fmtWhen(t.updated)}</span></div><div class="tm-sub"><span class="tm-to">${esc(threadWho(t))}</span> · ${esc(last.by===me?"You":last.name||"")}: ${esc((last.text||"").slice(0,80))}</div></a>`; };
+  app.innerHTML=`<section class="wrap tools-page">
+    <div class="section-head" style="margin-top:28px"><h2>Team messages</h2><p>Only employees and admins see these</p></div>
+    <div class="panel-a chat-list">${rows.map(x=>x.html).join("")}</div>
+    ${proofs.filter(t=>!t.done).length?`<div class="panel-a"><h3>Proofreading</h3><div class="tm-list2">${proofs.filter(t=>!t.done).map(old).join("")}</div></div>`:""}
+    ${topics.filter(t=>!t.done).length?`<div class="panel-a"><h3>Other conversations</h3><div class="tm-list2">${topics.filter(t=>!t.done).map(t=>`<div class="tm-rowwrap">${old(t)}<button type="button" class="link tm-mark" data-mark="${esc(t.id)}" data-unread="${isUnread(t,u)?0:1}">${isUnread(t,u)?"Mark as read":"Mark as unread"}</button></div>`).join("")}</div></div>`:""}
+    ${THREADS.some(t=>!t.chat&&!oldChatKey(t)&&t.done)?`<details class="panel-a"><summary><b>Done</b> <span class="hint">${THREADS.filter(t=>!t.chat&&!oldChatKey(t)&&t.done).length}</span></summary><div class="tm-list2">${THREADS.filter(t=>!t.chat&&!oldChatKey(t)&&t.done).map(old).join("")}</div></details>`:""}
+  </section>`;
+  app.querySelectorAll("[data-mark]").forEach(b=>b.onclick=async()=>{ const t=THREADS.find(x=>x.id===b.dataset.mark); if(!t) return; await markThread(t, b.dataset.unread==="1"); const y=window.scrollY; chatListPage(); window.scrollTo(0,y); });
+}
+let chatReply = null, chatRef = null;
+function chatPage(key){
+  const id=chatId(key), t=THREADS.find(x=>x.id===id), msgs=chatMsgs(key);
+  const quote = (re, mine) => re ? `<button type="button" class="chat-quote" data-goto="${esc(String(re.at))}"><b>${esc(re.by===me?"You":re.name||"")}</b><span>${esc(String(re.text||"").slice(0,140))}</span></button>` : "";
+  const refCard = rf => { if(!rf) return ""; const r=RECIPES.find(x=>x.id===rf.id);
+    return `<a class="chat-ref" href="#${esc(rf.id)}"><span class="rc-th">${r&&r.cover?`<span style="background-image:url('${r.cover}')"></span>`:icon(r?r.c:"")}</span><span><b>${esc(rf.title||(r&&r.t)||"Recipe")}</b><small>${r?esc(codeOf(r)||r.c)+" · Open the recipe":"This recipe isn't here anymore"}</small></span></a>`; };
+  app.innerHTML=`<section class="wrap tools-page chat-page">
+    <a class="back" href="#team">← Team messages</a>
+    <div class="chat-head"><span class="chat-av">${key==="team"?"👥":key==="admins"?"⭐":esc((chatName(key)[0]||"?").toUpperCase())}</span><h3>${esc(chatName(key))}</h3></div>
+    <ul class="chat-msgs" id="chat-msgs">${msgs.length?msgs.map((m,i)=>`<li class="${m.by===me?"me":""}" data-at="${esc(String(m.at))}">
+      <div class="tm-bub">${key==="team"||key==="admins"?(m.by===me?"":`<b class="chat-from">${esc(m.name||"")}</b>`):""}${quote(m.re)}${refCard(m.ref)}${m.text?`<div>${chatLink(m.text)}</div>`:""}</div>
+      <span class="hint">${fmtWhen(m.at)} · <button type="button" class="link" data-reply="${i}">↩ Reply</button></span></li>`).join("")
+      : `<li class="hint chat-empty">No messages yet. Say hello 👋</li>`}</ul>
+    <form class="chat-compose" id="chat-form">
+      <div id="chat-pending"></div>
+      <div class="chat-pick" id="chat-pick" hidden><input id="chat-rq" list="chat-rlist" placeholder="Type a recipe name…" autocomplete="off"><datalist id="chat-rlist">${RECIPES.slice(0,800).map(r=>`<option value="${esc(r.t.replace(/^Untitled: /,""))}">`).join("")}</datalist></div>
+      <div class="chat-row2"><button type="button" class="btn sm" id="chat-att" title="Attach a recipe">🍰</button><textarea id="tm-reply" rows="1" maxlength="1500" placeholder="Message"></textarea><button class="btn solid" type="submit" aria-label="Send">Send</button></div>
+    </form></section>`;
+  // read
+  if(!pv()) chatThreads(key).forEach(t=>{ if(((t.readAt||{})[me]||0) < (t.updated||0) || (t.unreadFor||[]).includes(me)){ const now=Date.now(); t.readAt=Object.assign({}, t.readAt||{}, {[me]:now}); t.unreadFor=(t.unreadFor||[]).filter(u=>u!==me); db.collection("threads").doc(t.id).update({readAt:t.readAt, unreadFor:t.unreadFor}).catch(()=>{}); renderAcct(); } });
+  const pend=document.getElementById("chat-pending"), ta=document.getElementById("tm-reply");
+  const showPend=()=>{ pend.innerHTML=(chatReply?`<div class="chat-pend"><span>↩ Replying to <b>${esc(chatReply.by===me?"yourself":chatReply.name)}</b>: ${esc(String(chatReply.text).slice(0,80))}</span><button type="button" class="link" id="chat-x1">✕</button></div>`:"")
+      +(chatRef?`<div class="chat-pend"><span>🍰 <b>${esc(chatRef.title)}</b></span><button type="button" class="link" id="chat-x2">✕</button></div>`:"");
+    const x1=document.getElementById("chat-x1"), x2=document.getElementById("chat-x2"); if(x1) x1.onclick=()=>{ chatReply=null; showPend(); }; if(x2) x2.onclick=()=>{ chatRef=null; showPend(); }; };
+  if(chatReply && chatReply.chat!==id) chatReply=null; if(chatRef && chatRef.chat!==id) chatRef=null; showPend();
+  app.querySelectorAll("[data-reply]").forEach(b=>b.onclick=()=>{ const m=msgs[+b.dataset.reply]; chatReply={chat:id, at:m.at, by:m.by, name:m.name, text:m.text||(m.ref?"🍰 "+m.ref.title:"")}; showPend(); ta.focus(); });
+  app.querySelectorAll("[data-goto]").forEach(b=>b.onclick=()=>{ const li=app.querySelector(`.chat-msgs li[data-at="${CSS.escape(b.dataset.goto)}"]`);
+    if(!li){ toast("That message isn't here anymore"); return; } li.scrollIntoView({block:"center", behavior:"smooth"}); li.classList.add("chat-flash"); setTimeout(()=>li.classList.remove("chat-flash"), 1600); });
+  document.getElementById("chat-att").onclick=()=>{ const p=document.getElementById("chat-pick"); p.hidden=!p.hidden; if(!p.hidden) document.getElementById("chat-rq").focus(); };
+  document.getElementById("chat-rq").onchange=e=>{ const v=e.target.value.trim().toLowerCase(), r=RECIPES.find(x=>x.t.replace(/^Untitled: /,"").toLowerCase()===v) || RECIPES.find(x=>x.t.toLowerCase().includes(v));
+    if(!r){ toast("No recipe with that name"); return; } chatRef={chat:id, id:r.id, title:r.t.replace(/^Untitled: /,"")}; e.target.value=""; document.getElementById("chat-pick").hidden=true; showPend(); ta.focus(); };
+  ta.addEventListener("keydown", e=>{ if(e.key==="Enter" && !e.shiftKey && !/Android|iPhone|iPad/i.test(navigator.userAgent)){ e.preventDefault(); document.getElementById("chat-form").requestSubmit(); } });
+  ta.addEventListener("input", ()=>{ ta.style.height="auto"; ta.style.height=Math.min(ta.scrollHeight, 160)+"px"; });
+  document.getElementById("chat-form").onsubmit=async e=>{ e.preventDefault(); const text=ta.value.trim(); if(!text && !chatRef) return;
+    const extra={}; if(chatReply) extra.re={at:chatReply.at, by:chatReply.by, name:chatReply.name, text:String(chatReply.text).slice(0,200)}; if(chatRef) extra.ref={kind:"recipe", id:chatRef.id, title:chatRef.title};
+    const btn=e.target.querySelector("[type=submit]"); btn.disabled=true;
+    try{ await sendChat(key, text, extra); chatReply=null; chatRef=null; ta.value=""; chatPage(key); }
+    catch(x){ btn.disabled=false; toast("Couldn't send. Check your connection."); } };
+  const L=document.getElementById("chat-msgs"); requestAnimationFrame(()=>{ const last=L.lastElementChild; if(last) last.scrollIntoView({block:"end"}); });
+}
 function teamPage(){
+  if(feat("teamchat")) return chatListPage();
   const open=THREADS.filter(t=>!t.done), done=THREADS.filter(t=>t.done);
   const row = t => { const last=(t.msgs||[])[ (t.msgs||[]).length-1 ]||{}, unread=isUnread(t, me);
     return `<div class="tm-rowwrap"><a class="tm-row${unread?" unread":""}" href="#team-${esc(t.id)}"><div class="tm-top"><b>${esc(threadTitle(t))}</b><span class="hint">${fmtWhen(t.updated)}</span></div>
@@ -5319,6 +5433,7 @@ const fmtWhen = ms => { if(!ms) return ""; const d=new Date(ms), now=new Date();
   return d.toDateString()===now.toDateString() ? d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}) : d.toLocaleDateString(undefined,{month:"short",day:"numeric"}); };
 function threadPage(id){
   const t=THREADS.find(x=>x.id===id);
+  if(feat("teamchat") && t && (t.chat || oldChatKey(t))) return chatPage(t.chat ? chatKeyOf(t) : oldChatKey(t));
   if(!t){ app.innerHTML=`<section class="wrap"><p class="hint" style="margin-top:28px">This conversation isn't here. <a class="link" href="#team">Team messages</a></p></section>`; return; }
   const r=t.rid && RECIPES.find(x=>x.id===t.rid);
   app.innerHTML = `<section class="wrap tools-page thread">
@@ -7950,7 +8065,11 @@ function scanPage(cat){
         <label class="btn scan-btn2" for="scan-file"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg>Choose photos</label>
         <label class="btn scan-btn2" for="scan-doc">Choose a file</label>
         ${feat("writeinscan")?`<a class="btn scan-btn2" href="#new${cat?"-"+esc(slug(cat).slice(2)):""}">✏️ Write it yourself</a>`:""}
+        ${feat("pasteai")?`<button type="button" class="btn scan-btn2" id="scan-paste-btn">📋 Paste a recipe</button>`:""}
       </div>
+      ${feat("pasteai")?`<div id="scan-paste" class="scan-paste" hidden><p class="hint">Paste a recipe copied from a text message, WhatsApp, an email or a website – the AI tidies it up, sets out the ingredients and steps, and picks the category.</p>
+        <textarea id="scan-ptext" rows="8" maxlength="30000" placeholder="Paste the recipe here…"></textarea>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn solid" id="scan-pgo">✨ Fix it with AI</button></div></div>`:""}
       <input id="scan-cam" type="file" accept="image/*" capture="environment" hidden>
       <input id="scan-file" type="file" accept="image/*" multiple hidden>
       <div id="scan-pages"></div>
@@ -8071,6 +8190,12 @@ function scanPage(cat){
   document.getElementById("scan-cam").onchange=e=>addPhotos(e.target);
   document.getElementById("scan-file").onchange=e=>addPhotos(e.target);
   document.getElementById("scan-doc").onchange=e=>handle(e.target);
+  // pasteai: paste a recipe from a message – read like a text file, so the AI sets it out and picks the category
+  const pb=document.getElementById("scan-paste-btn"); if(pb){ pb.onclick=()=>{ const b=document.getElementById("scan-paste"); b.hidden=!b.hidden; if(!b.hidden) document.getElementById("scan-ptext").focus(); };
+    document.getElementById("scan-pgo").onclick=async()=>{ const text=document.getElementById("scan-ptext").value.trim();
+      if(text.length<15){ toast("Paste the recipe first"); document.getElementById("scan-ptext").focus(); return; }
+      let src; try{ src=await readFileForAI(new File([text], "pasted.txt", {type:"text/plain"})); }catch(e){ status.innerHTML=`<p class="err">${esc(e.message||"That text couldn't be used.")}</p>`; return; }
+      src.parts=[src.part]; src.name=""; src.label="Pasted text"; document.getElementById("scan-paste").hidden=true; read(src, 1); }; }
 }
 // Several recipes found in one file: pick which to keep and their categories, then send them all.
 function importList(drafts, cat){
@@ -9742,7 +9867,8 @@ function routePage(){
   if(h.startsWith("move-") && (isAdmin()||may("moverec"))){ const mc=CATS.find(x=>slug(x)==="c-"+h.slice(5)); if(mc){ q.value=""; movePage(mc); window.scrollTo(0,0); return; } }
   if(h==="ratings" && may("ratings")){ q.value=""; ratingsPage(); window.scrollTo(0,0); return; }
   if(h==="team" && isTeam()){ q.value=""; teamPage(); window.scrollTo(0,0); return; }
-  if(h.startsWith("team-") && isTeam()){ q.value=""; threadPage(h.slice(5)); window.scrollTo(0,0); return; }
+  if(h.startsWith("team-") && isTeam()){ q.value=""; window.scrollTo(0,0); threadPage(h.slice(5)); return; }
+  if(h.startsWith("chat-") && isTeam() && feat("teamchat") && !offline){ q.value=""; window.scrollTo(0,0); chatPage(h.slice(5)); return; }
   if(h==="plan" || h.startsWith("plan-")){ q.value=""; planPage(h.slice(5)||null); window.scrollTo(0,0); return; }
   if(!h.startsWith("menu-")) menuBack=null;
   if(h==="menus"){ q.value=""; menusPage(); window.scrollTo(0,0); return; }

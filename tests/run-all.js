@@ -877,6 +877,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     await A.goto(F + '#admin'); await A.waitForTimeout(600); await A.locator('.mrow', {hasText: 'Public Paula'}).locator('[data-act=approve]').click(); await A.waitForTimeout(1500);
     await V.goto(F + '#r-croissants'); await V.waitForTimeout(800); await PU.goto(F + '#r-croissants'); await PU.waitForTimeout(400);
     ok('employees see "Ask the team about this" on a recipe; public members do not', (await V.locator('#askteam-btn').count()) === 1 && (await PU.locator('#askteam-btn').count()) === 0);
+    await A.evaluate(() => { window.__tc = FEAT.teamchat; FEAT.teamchat = 'declined'; }); await V.evaluate(() => { window.__tc = FEAT.teamchat; FEAT.teamchat = 'declined'; });   // the older conversation pages (5.37 has its own check)
     await V.click('#askteam-btn'); await V.waitForTimeout(200);
     ok('the team list lets an employee pick the admins or one person', await V.locator('#at-to option').count() >= 3);
     ok('…including the owner alone, privately', /Shulem only \(private\)/.test(await V.locator('#at-to option').first().innerText()) && /All the admins/.test((await V.locator('#at-to option').allInnerTexts()).join('|')));
@@ -902,6 +903,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('a conversation can be marked as unread', (await V.locator('.tm-rowwrap', {hasText: '375°F'}).locator('.tm-row.unread').count()) === 1 && await V.evaluate(() => unreadThreads() >= 1));
     await V.locator('.tm-rowwrap', {hasText: '375°F'}).locator('[data-mark]').click(); await V.waitForTimeout(500);
     ok('…and as read again', (await V.locator('.tm-rowwrap', {hasText: '375°F'}).locator('.tm-row.unread').count()) === 0);
+    await A.evaluate(() => { if (window.__tc === undefined) delete FEAT.teamchat; else FEAT.teamchat = window.__tc; }); await V.evaluate(() => { if (window.__tc === undefined) delete FEAT.teamchat; else FEAT.teamchat = window.__tc; });
     // Compare two recipes
     await V.goto(F + '#r-croissants'); await V.waitForTimeout(500); await V.click('a[href="#compare~r-croissants~"]'); await V.waitForTimeout(400);
     await V.fill('#cp-b', 'challah'); await V.waitForTimeout(200); await V.locator('#cp-b-s [data-cp]').first().click(); await V.waitForTimeout(600);
@@ -942,10 +944,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*122 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 122));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*124 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 124));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 122, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 124, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -956,7 +958,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /121/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /123/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1725,6 +1727,26 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const veg = await A.evaluate(() => { MENU_DIET = {k: 'vegetarian'}; const m = localMenu('', ['Main dish', 'Soup', 'Dessert'], []); MENU_DIET = null; return m.courses.map(c => RECIPES.find(x => x.id === c.recipeId)).filter(Boolean).every(x => kindOf(x) !== 'meat' && kindOf(x) !== 'fish'); });
       await A.evaluate(() => { askReader = window.__ar2; store('gk-diet', {}); });
       ok('Menu ideas can be made for a diet, and the saved menu shows its diet', r.prompt && /Keto/.test(r.line) && saved && listed && veg, {r, saved, listed, veg}); }
+    // pasteai: paste a recipe and the AI sets it out
+    { await A.goto(F + '#scan'); await A.waitForTimeout(500);
+      await A.evaluate(() => { window.__ar5 = askReader; window.__pasted = ''; askReader = async parts => { window.__pasted = JSON.stringify(parts).slice(0, 4000); return {response: {text: () => JSON.stringify({recipes: [{title: 'Aunt Rivky Brownies', category: 'Cakes', parts: [{type: 'ingredients', heading: '', items: ['1 cup sugar', '2 eggs']}, {type: 'steps', heading: '', items: ['Mix and bake.']}]}]})}}; }; });
+      await A.click('#scan-paste-btn'); await A.fill('#scan-ptext', 'Aunt Rivky brownies!! 1 cup sugar 2 eggs mix and bake at 350'); await A.click('#scan-pgo'); await A.waitForTimeout(2500);
+      const r = await A.evaluate(() => ({sent: /Aunt Rivky brownies!!/.test(window.__pasted), hash: location.hash, title: (document.querySelector('#ed-t') || {}).value || '', listed: (document.querySelector('#ed-t') || {}).value === 'Aunt Rivky Brownies'}));
+      await A.evaluate(() => { askReader = window.__ar5; });
+      ok('a pasted recipe is sent to the AI and comes back set out to check', r.sent && r.listed, r); }
+    // teamchat: one chat per person, replies quote and jump, recipes attach
+    { await A.goto(F + '#team'); await A.waitForTimeout(700);
+      const rows = await A.locator('.chat-list .chat-row').count();
+      const key = await A.evaluate(() => (TEAM.find(x => x.uid !== me) || {}).uid || 'team');
+      await A.goto(F + '#chat-' + key); await A.waitForTimeout(500);
+      await A.fill('#tm-reply', 'first chat message'); await A.click('#chat-form [type=submit]'); await A.waitForTimeout(900);
+      await A.locator('[data-reply]').last().click(); await A.click('#chat-att'); await A.fill('#chat-rq', 'Boston Cream Pie'); await A.locator('#chat-rq').dispatchEvent('change');
+      await A.fill('#tm-reply', 'second, answering'); await A.click('#chat-form [type=submit]'); await A.waitForTimeout(900);
+      const c = await A.evaluate(k => { const t = THREADS.find(x => x.id === chatId(k)); const m = t && t.msgs[t.msgs.length - 1];
+        return {n: t ? t.msgs.length : 0, chat: t && t.chat, re: m && m.re && m.re.text, ref: m && m.ref && m.ref.id, quote: document.querySelectorAll('.chat-quote').length, card: document.querySelectorAll('.chat-ref').length, lastMine: document.querySelector('.chat-msgs li:last-child').classList.contains('me')}; }, key);
+      await A.locator('.chat-quote').last().click(); await A.waitForTimeout(300);
+      await A.goto(F + '#team'); await A.waitForTimeout(500); const inList = /second, answering|Boston Cream Pie/.test(await A.locator('.chat-list').innerText());
+      ok('team messages are one chat per person: newest at the bottom, replies quote the message, recipes attach', rows >= 2 && c.n === 2 && c.re === 'first chat message' && c.ref === 'r-boston-cream-pie' && c.quote === 1 && c.card === 1 && c.lastMine && inList, {rows, c, inList}); }
     // writenew: Write a recipe next to Scan a recipe on the home page
     { await A.goto(F + '#'); await A.waitForTimeout(600); const n = await A.locator('.recipe-tools a[href="#new"]:has-text("Write a recipe")').count();
       await A.goto(F + '#scan'); await A.waitForTimeout(500); const w = await A.locator('.scan-btns a[href="#new"]:has-text("Write it yourself")').count();
@@ -1976,11 +1998,13 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     await A.goto(F + '#proof'); await A.waitForTimeout(400);
     ok('…it waits in Need to proofread', (await A.locator('.rv-list li', {hasText: 'Boston'}).count()) === 1);
     await A.evaluate(async () => { await db.collection('recipes').doc('r-boston-cream-pie').update({rv: '', rvUids: []}); }); await A.waitForTimeout(500);
+    await V.evaluate(() => { window.__tc = FEAT.teamchat; FEAT.teamchat = 'declined'; });
     await V.goto(F + '#team'); await V.waitForTimeout(500); await V.locator('.tm-row', {hasText: '375°F'}).click(); await V.waitForTimeout(600);
     await V.click('#tm-done'); await V.waitForTimeout(600);
     await V.goto(F + '#team'); await V.waitForTimeout(500);
     ok('marking done moves it to Done', (await V.locator('details .tm-row', {hasText: '375°F'}).count()) === 1);
     await PU.goto(F + '#team'); await PU.waitForTimeout(400);
+    await V.evaluate(() => { if (window.__tc === undefined) delete FEAT.teamchat; else FEAT.teamchat = window.__tc; });
     ok("public members can't open Team messages", (await PU.locator('#tn-form').count()) === 0 && await PU.evaluate(() => THREADS.length === 0));
 
     // Phone notices, and recipe requests from customers
