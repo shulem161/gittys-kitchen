@@ -1536,7 +1536,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.42";
+const WEB_VERSION = "5.43";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1637,6 +1637,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["appcheckon","5.43","2026-12-16","App Check switched on","The cookbook's AI (scanning, menu ideas, calories…) now proves it's really this website asking, using your Fraud Defense key “Gittys Kitchen AI”, so nobody can use the AI from somewhere else. Nothing changes for anyone using the app. (Not enforced yet – once Firebase shows the requests as verified for a few days, enforcing it can be turned on in Firebase → App Check.)", false],
   ["backup","5.42","2026-12-16","Full backup","Settings → Full backup downloads everything in the cookbook – every recipe, the inboxes, members, menus, team messages, activity and settings, with or without photos – as one file onto your own device. Only the owner and admins see it.", false],
   ["spellfix","5.41","2026-12-15","A spelling fix doesn't send a recipe back","When someone fixes only a spelling mistake in a recipe that's waiting in For approval or Ready to release, it now stays where it is. Any other change – a number or amount, a word added or taken out, a line or part added, moved or removed, another category – still sends it back to Need to proofread, so it's checked again.", false],
   ["actforever","5.40","2026-12-15","Activity keeps everything forever","Activity no longer forgets: before, each recipe kept only its last 12 changes and last 30 inbox steps, so older things dropped out of Activity. Now everything done from here on stays there for good.", false],
@@ -1939,7 +1940,7 @@ function boot(){
       cacheProfile(); renderAcct();
       if(state==="approved" && !wasRole){ syncMyEmail(); setTimeout(askLockPw, 5000); }
       if(state==="approved") refreshViewWho();
-      if(state==="approved") document.body.classList.toggle("gk-ac", feat("appcheck") && !!APPCHECK_KEY);
+      if(state==="approved") document.body.classList.toggle("gk-ac", feat("appcheck") && feat("appcheckon") && !!APPCHECK_KEY);
       if((isAdmin()||may("members")) && !unsubAll) watchMembers();
       if(isAdmin()) watchDupes();
       if(profile.status==="approved"){ watchGolive(); watchTeam(); }
@@ -7576,7 +7577,7 @@ const FB_MODULAR = "https://www.gstatic.com/firebasejs/12.5.0/";
 // Fraud Defense – reCAPTCHA Classic can no longer be used for App Check), so nobody can use the project's AI from elsewhere.
 // The key is public by design. Empty until the owner makes the Fraud Defense key; then App Check starts.
 // Tokens are fetched only when an AI tool is used (no background refresh), to stay well inside the free 10,000 a month.
-const APPCHECK_KEY = "";
+const APPCHECK_KEY = "6Lfn7D4uAAAAAGg0GinG5jcW-VtaqaCdhA6-r3Dw";   // Fraud Defense key "Gittys Kitchen AI" (owner, 2026-12-16)
 // Models to try in order; if one is busy or over its free limit, the next is used right away.
 const READER_MODELS = ["gemini-3.5-flash","gemini-3.5-flash-lite","gemini-flash-lite-latest"];
 // scanmode: Basic scan or Deep scan, remembered with the account
@@ -7587,7 +7588,7 @@ async function aiModel(name, exact, temp){
     const appMod = await import(FB_MODULAR+"firebase-app.js");
     const aiMod = await import(FB_MODULAR+"firebase-ai.js");
     const app2 = appMod.getApps().find(a=>a.name==="gk-ai") || appMod.initializeApp(FIREBASE_CONFIG, "gk-ai");
-    if(feat("appcheck") && APPCHECK_KEY && !app2._gkAppCheck){
+    if(feat("appcheck") && feat("appcheckon") && APPCHECK_KEY && !app2._gkAppCheck){
       try{ const ac = await import(FB_MODULAR+"firebase-app-check.js");
         ac.initializeAppCheck(app2, {provider: new ac.ReCaptchaEnterpriseProvider(APPCHECK_KEY), isTokenAutoRefreshEnabled: false}); app2._gkAppCheck = true; }
       catch(e){ /* not enforced yet: the AI still works without it */ }
@@ -8143,7 +8144,7 @@ function scanPage(cat){
     <a class="back" href="${cat?"#"+slug(cat):"#"}">← Cancel</a>
     <div class="panel-a scan">
       <h2>Add from a photo or file</h2>
-      ${feat("appcheck")&&APPCHECK_KEY?`<p class="hint recap-note">Protected by reCAPTCHA – Google's <a class="link" href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a class="link" href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms</a> apply.</p>`:""}
+      ${feat("appcheck")&&feat("appcheckon")&&APPCHECK_KEY?`<p class="hint recap-note">Protected by reCAPTCHA – Google's <a class="link" href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a class="link" href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms</a> apply.</p>`:""}
       <p class="sub">Take a picture of a recipe, or choose a PDF, a Word document or a text file. The recipes are read and set out neatly so you can check them before ${may("edit")?"adding them":"sending them to "+esc(ADMIN_NAME)+" for approval"}.</p>
       ${feat("scanmode")?`<div class="scan-mode" role="radiogroup" aria-label="How to read it">
         <label class="sm-opt"><input type="radio" name="scan-mode" value="basic" ${scanMode()==="basic"?"checked":""}><span><b>Basic scan</b><small>Quick, for clear recipes. Switches to deep by itself if it isn't sure.</small></span></label>
