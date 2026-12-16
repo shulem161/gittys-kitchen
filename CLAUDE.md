@@ -33,12 +33,11 @@ NEVER push to `main` yourself. `main` publishes the site, deploys the rules and 
 activity low, releases are at least 3 hours apart: the owner's scheduled tasks "Publish Gitty's Kitchen updates" (every hour at :57)
 and "Publish Gitty's Kitchen updates (half past)" (every hour at :27) check every half hour; if nothing was released in the last
 3 hours they run the tests and fast-forward `main` to `next`, otherwise they wait until 3 hours have passed since the last release.
-HOLD WHILE WORKING (owner's rule): while you're in the middle of a piece of work, put a hold on releases so what's already
-waiting on `next` goes out together with it instead of the new work having to wait 3 more hours. Start of work:
-`git tag -f -a release-hold -m "<what you're doing>" origin/next && git push -f origin refs/tags/release-hold` (a tag push
-starts no workflows). When you push the finished work, lift it in the same push: `git push --atomic origin next :refs/tags/release-hold`.
-If you stop without pushing, delete it: `git push origin :refs/tags/release-hold`. The publishing tasks wait while the hold is
-under 3 hours old and ignore an older one.
+HOLD WHILE WORKING (owner's rule): while you're in the middle of a piece of work and other updates are already waiting on
+`next`, put a hold on releases so they go out together with your work instead of it having to wait 3 more hours: commit a file
+`.release-hold` whose first line says what you're working on, and push it to `next`. When you push the finished work, delete
+`.release-hold` in that same commit. (Tag pushes are blocked from Claude's sessions, so the hold is a file.) If nothing is
+waiting on `next`, no hold is needed. The publishing tasks wait while the hold is under 3 hours old and ignore an older one.
 1. Work on branch `next` (create it from `origin/main` if it doesn't exist). Edit `index.html`, with a new `UPDATES` entry and
 `feat()` switch for the update. 2. Bump `WEB_VERSION` in index.html, `"web"` in version.json and `CACHE` in sw.js together.
 3. `node tests/run-all.js` must pass. 4. Commit and push to `next` only — one push per finished piece of work, not per step.

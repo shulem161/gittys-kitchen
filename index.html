@@ -1535,7 +1535,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.38";
+const WEB_VERSION = "5.39";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1636,6 +1636,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["editsave","5.39","2026-12-15","Employees' recipe edits save again","Fixes “Couldn't save … didn't allow this change for your account” when an employee who may edit recipes directly saved a recipe: the app also wrote who gave the recipe, unchanged, and the cookbook refused that. Now it's only written when it really changed. If someone who may not change who gave it tries to, everything else still saves and a message says that “who gave it” didn't change. Anything kept in My drafts can be opened and saved again.", false],
   ["pasteai","5.38","2026-12-14","Paste a recipe, the AI fixes it","In Scan a recipe there's a new “📋 Paste a recipe” button: paste a recipe copied from a text message, WhatsApp, an email or a website, tap “Fix it with AI”, and it's set out neatly with its ingredients, steps and category, ready to check and add.", false],
   ["teamchat","5.37","2026-12-14","Team messages like a texting app","Team messages now work like WhatsApp: one chat with each person (plus one for the whole team and one for the admins), with all your messages to each other in it and the newest at the bottom. Tap ↩ Reply on a message to answer it – the answer shows the message it refers to, and tapping that jumps to it. Tap 🍰 to attach a recipe; tapping it opens the recipe. “Ask the team” on a recipe goes into the chat with that recipe attached. Earlier conversations are put into the chat they belong to, in the order the messages came. Proofreading requests are still listed below the chats.", false],
   ["writeinscan","5.36","2026-12-14","Write a recipe inside Scan a recipe","“Write it yourself” is now a button inside Scan a recipe (next to Take a photo and Choose a file) instead of its own tile on the home page. People who can't scan still get the Write a recipe tile.", false],
@@ -6121,7 +6122,11 @@ function editor(r, cat, sub, draft){
       try{
         if(!isAdmin() && r){   // an employee allowed to edit directly: only the recipe itself changes
           const d=toDoc(Object.assign({}, rec, {c:r.c, sec:r.sec||""}));
-          await db.collection("recipes").doc(id).update(Object.assign({t:d.t, by:d.by, n:d.n, pre:d.pre, kind:d.kind, time:d.time, serves:d.serves, s:d.s, ...(d.also?{also:d.also}:{}), ...(rec.creditUid!==undefined&&feat("creditlink")?{creditUid:rec.creditUid, giver:rec.giver||""}:{}), updated:Date.now()}, d.history?{history:d.history}:{}));
+          // editsave: “who gave it” is only written when it really changed (writing it unchanged was refused, so Save failed)
+          const credit = !(rec.creditUid!==undefined&&feat("creditlink")) ? {} : !feat("editsave") ? {creditUid:rec.creditUid, giver:rec.giver||""} : empCreditChange(r, rec);
+          // not allowed to change who gave it: save everything else, and say that part didn't change
+          if(credit===null) setTimeout(()=>toast(`Saved – but “who gave it” didn't change: only ${ADMIN_NAME} or whoever added the recipe can change that.`), 900);
+          await db.collection("recipes").doc(id).update(Object.assign({t:d.t, by:d.by, n:d.n, pre:d.pre, kind:d.kind, time:d.time, serves:d.serves, s:d.s, ...(d.also?{also:d.also}:{}), ...(credit||{}), updated:Date.now()}, d.history?{history:d.history}:{}));
           const eb=editedBack(r, Date.now()); if(eb) await db.collection("recipes").doc(id).update(eb);
         } else
         if(gl!==undefined) tellCredited(glBefore, gl, rec.t, "#"+id);
@@ -6980,6 +6985,13 @@ async function credPhotos(){ const box=document.getElementById("cred-photos"); i
       return `<a class="ph" href="#${esc(p.recipeId||"")}"><img src="${p.thumb}" alt="${esc(p.recipeTitle||"Photo")}" loading="lazy"><span class="hint">${esc(p.recipeTitle||"")}</span></a>`; }).join("")}</div>`; }catch(e){} }
 // drafts: My drafts – every draft kept while typing (as many as you like); open one to go on, or delete it
 let DRAFTS = {}, draftsLoaded = null, EDIT_RESUME = null;
+// editsave: an employee's direct edit only touches “who gave it” when it changed – and only the person who added the
+// recipe may change it (the rules allow nothing else). Returns the fields to write, {} for no change, or null if not allowed.
+function empCreditChange(r, rec){
+  const same = (r.creditUid||"")===(rec.creditUid||"") && (r.giver||"")===(rec.giver||"");
+  if(same) return {};
+  return r.ownerUid && r.ownerUid===me ? {creditUid:rec.creditUid||"", giver:rec.giver||""} : null;
+}
 // What went wrong when saving, in plain words (and the technical detail for "What went wrong")
 function saveWhy(x){ const code=String((x&&x.code)||"").replace(/^firestore\//,""), m=String((x&&x.message)||x||"unknown");
   const detail=(code?code+": ":"")+m.slice(0,300);
