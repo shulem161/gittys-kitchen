@@ -1536,7 +1536,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.40";
+const WEB_VERSION = "5.41";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1637,6 +1637,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["spellfix","5.41","2026-12-15","A spelling fix doesn't send a recipe back","When someone fixes only a spelling mistake in a recipe that's waiting in For approval or Ready to release, it now stays where it is. Any other change – a number or amount, a word added or taken out, a line or part added, moved or removed, another category – still sends it back to Need to proofread, so it's checked again.", false],
   ["actforever","5.40","2026-12-15","Activity keeps everything forever","Activity no longer forgets: before, each recipe kept only its last 12 changes and last 30 inbox steps, so older things dropped out of Activity. Now everything done from here on stays there for good.", false],
   ["editsave","5.39","2026-12-15","Employees' recipe edits save again","Fixes “Couldn't save … didn't allow this change for your account” when an employee who may edit recipes directly saved a recipe: the app also wrote who gave the recipe, unchanged, and the cookbook refused that. Now an employee's Save writes only what they may change; anything they may not change (like who gave it) is kept in My drafts, with a message saying what didn't save and why. Anything kept in My drafts can be opened and saved again.", false],
   ["pasteai","5.38","2026-12-14","Paste a recipe, the AI fixes it","In Scan a recipe there's a new “📋 Paste a recipe” button: paste a recipe copied from a text message, WhatsApp, an email or a website, tap “Fix it with AI”, and it's set out neatly with its ingredients, steps and category, ready to check and add.", false],
@@ -6066,7 +6067,7 @@ function editor(r, cat, sub, draft){
       catch(e){ if(!denied(e) || !want.length) throw e;
         await ref.update(core);
         for(const [label, f] of want){ try{ await ref.update(f); }catch(e2){ skipped.push(label); } } }
-      try{ const eb=editedBack(r, Date.now()); if(eb) await ref.update(eb); }catch(e){}
+      try{ const eb=editedBack(r, Date.now(), d); if(eb) await ref.update(eb); }catch(e){}
       try{ await saveVersion(Object.assign({}, r, d, {id}), "Edited"); }catch(e){}
       nutrLoad().then(()=>recalcAfterSave(Object.assign({id}, r, d)));
       if(skipped.length){
@@ -6098,7 +6099,7 @@ function editor(r, cat, sub, draft){
       if(sub){   // fixing a recipe in an inbox: save it there; it goes on through the inboxes
         btn0.disabled=true; btn0.textContent="Saving…";
         const d=toDoc({c, t, also, ...(src&&Array.isArray(src.meals)?{meals:src.meals}:{}), ...(src&&Array.isArray(src.dish)?{dish:src.dish}:{}), by:F.querySelector("#ed-by").value.trim(), n:F.querySelector("#ed-n").value.trim(), pre:[...pre], kind:F.querySelector("#ed-k").value, time:F.querySelector("#ed-time").value.trim(), serves:F.querySelector("#ed-serves").value.trim(), sec:F.querySelector("#ed-sec").value.trim(), s});
-        const back = feat("moveback") && stageOf(sub)!=="proof" ? {stage:"proof", proofUid:"", proofBy:"", approvedUid:"", approvedBy:"", uids:[], log:[...(sub.log||[]), {from:stageOf(sub), to:"proof", by:myName(), uid:me, at:Date.now(), back:true, edited:true}].slice(-logKeep(30))} : {};
+        const back = feat("moveback") && stageOf(sub)!=="proof" && !(feat("spellfix") && onlySpelling(sub, d)) ? {stage:"proof", proofUid:"", proofBy:"", approvedUid:"", approvedBy:"", uids:[], log:[...(sub.log||[]), {from:stageOf(sub), to:"proof", by:myName(), uid:me, at:Date.now(), back:true, edited:true}].slice(-logKeep(30))} : {};
         const revs = [...subRevs(sub), {by:myName(), uid:me, at:Date.now(), s:d.s, t:d.t}].slice(-15);
         const recode = feat("subcode") && sub.code && !sub.editOf && !codeFits(sub.code, d.c, d.sec||"") ? {code:""} : {};
         try{ await db.collection("submissions").doc(sub.id).update(Object.assign({c:d.c,t:d.t,by:d.by,n:d.n,pre:d.pre,kind:d.kind,time:d.time,serves:d.serves,sec:d.sec,s:d.s, ...(d.also?{also:d.also}:{}), fixedBy:myName(), fixedAt:Date.now(), revs}, back, recode));
@@ -6129,7 +6130,7 @@ function editor(r, cat, sub, draft){
           const cardId = draft && !editOf ? await saveScanCard() : "";
           await db.collection("submissions").doc("s-"+newId()).set({...(cardId?{cardId}:{}), ...(cu?{creditUid:cu}:{}), ...(gv?{giver:creditByText(gv)}:{}), ...(gl&&gl.length?{givers:gl, creditUids:gl.map(g=>g.uid).filter(Boolean)}:{}), c:d.c,t:d.t,by:d.by,n:d.n,pre:d.pre,kind:d.kind,time:d.time,serves:d.serves||"",sec:d.sec,s:d.s, ...(d.also&&d.also.length?{also:d.also}:{}), ...(d.meals&&d.meals.length?{meals:d.meals}:{}), ...(d.dish&&d.dish.length?{dish:d.dish}:{}), uid:actUid(), byName:actName(), status:"pending", stage:to==="hu"?"yoely":to, ...(to==="hu"?{hu:true}:{}), ...(to!=="proof"?{sentTo:to}:{}), ...((to==="yoely"||to==="hu")&&feat("private")?{priv:true}:{}), created:Date.now(), revs:[{by:actName(), uid:actUid(), at:Date.now(), s:d.s, t:d.t}], editOf, ...(rqDraft&&rqDraft.id?{rq:rqDraft.id}:{}), ...(draft&&draft.dropOf?{dropOf:draft.dropOf}:{})});
           if(draft && draft.fromSub) db.collection("submissions").doc(draft.fromSub).delete().catch(()=>{});
-          { const eb = isTeam() && target ? editedBack(target, Date.now()) : null; if(eb) await db.collection("recipes").doc(target.id).update(eb).catch(()=>{}); }
+          { const eb = isTeam() && target ? editedBack(target, Date.now(), d) : null; if(eb) await db.collection("recipes").doc(target.id).update(eb).catch(()=>{}); }
           draftDone();
           if(to!=="proof"){ sentNotice(to, 1, myName()); toast(`Sent to ${INBOX_NAME[to]}.`); location.hash = to; }
           else { notifyWatchers("watch-proof", editOf ? `${myName()} requested a change` : `New recipe from ${myName()}`, `“${editOf&&target?target.t:t}” needs to be proofread.`, "#proof", editOf?"pencil2":"cookie");
@@ -6156,10 +6157,10 @@ function editor(r, cat, sub, draft){
           const credit = !(rec.creditUid!==undefined&&feat("creditlink")) ? {} : !feat("editsave") ? {creditUid:rec.creditUid, giver:rec.giver||""} : empCreditChange(r, rec);
           if(feat("editsave")) return await empSave(id, r, d, credit);
           await db.collection("recipes").doc(id).update(Object.assign({t:d.t, by:d.by, n:d.n, pre:d.pre, kind:d.kind, time:d.time, serves:d.serves, s:d.s, ...(d.also?{also:d.also}:{}), ...(credit||{}), updated:Date.now()}, d.history?{history:d.history}:{}));
-          const eb=editedBack(r, Date.now()); if(eb) await db.collection("recipes").doc(id).update(eb);
+          const eb=editedBack(r, Date.now(), rec); if(eb) await db.collection("recipes").doc(id).update(eb);
         } else
         if(gl!==undefined) tellCredited(glBefore, gl, rec.t, "#"+id);
-        await db.collection("recipes").doc(id).set(Object.assign(toDoc(rec), rec.creditUid===""?{creditUid:""}:{}, rec.giver===""?{giver:""}:{}, editedBack(r||target, Date.now())||{}), {merge:true});
+        await db.collection("recipes").doc(id).set(Object.assign(toDoc(rec), rec.creditUid===""?{creditUid:""}:{}, rec.giver===""?{giver:""}:{}, editedBack(r||target, Date.now(), rec)||{}), {merge:true});
         nutrLoad().then(()=>recalcAfterSave(Object.assign({id}, toDoc(rec))));
         { const b=r||target; if(b && !(await db.collection("versions").where("rid","==",b.id).get().then(q=>q.size).catch(()=>1))) await saveVersion(b, "Before this history was kept", {by:"", uid:""});
           await saveVersion(rec, b?"Edited":"Added"); }
@@ -6454,7 +6455,31 @@ const rvActs = {
 const lastMove = r => { const L=r.rvLog||[], e=L[L.length-1];
   return e && e.to===r.rv && ["proof","approve"].includes(e.from) && !e.back && (e.uid===me || e.tappedUid===me || (e.credited||[]).some(a=>a.uid===me)) ? e : null; };
 // A recipe in For approval or Ready to release that gets edited goes back to Need to proofread
-const editedBack = (r, at) => feat("moveback") && r && (r.rv==="approve"||r.rv==="release") ? {rv:"proof", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:at,
+// spellfix: a small spelling fix doesn't send a recipe back to Need to proofread. Anything more – a number, a word added or
+// taken out, a line or a part added, moved or removed, another category – still does (better checked twice than once too little).
+function levDist(a, b){ if(a===b) return 0; if(Math.abs(a.length-b.length)>8) return 99; let p=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++) c[j]=Math.min(p[j]+1, c[j-1]+1, p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[b.length]; }
+function spellOnly(x, y){
+  if(x===y) return true;
+  const nums=z=>(z.match(/\d+(?:[.,/]\d+)?/g)||[]).join("|"); if(nums(x)!==nums(y)) return false;
+  const wx=x.split(/\s+/).filter(Boolean), wy=y.split(/\s+/).filter(Boolean); if(Math.abs(wx.length-wy.length)>1) return false;
+  const d=levDist(x.toLowerCase(), y.toLowerCase()); return d <= Math.max(2, Math.round(Math.max(x.length, y.length)*0.12)) && d<=6;
+}
+function onlySpelling(a, b){
+  if(!a || !b) return false;
+  const n=v=>String(v==null?"":v).trim(), arr=v=>JSON.stringify([...(v||[])].map(String).sort());
+  for(const f of ["c","sec","kind"]) if(b[f]!==undefined && n(a[f])!==n(b[f])) return false;
+  if(b.pub!==undefined && a.pub!==undefined && !!a.pub!==!!b.pub) return false;
+  if(b.pre!==undefined && arr(a.pre)!==arr(b.pre)) return false;
+  if(b.also!==undefined && arr(a.also)!==arr(b.also)) return false;
+  const pairs=["t","by","n","time","serves"].filter(f=>b[f]!==undefined).map(f=>[n(a[f]), n(b[f])]);
+  const secs=v=>(v||[]).map(x=>Array.isArray(x)?x:[x.k==="ing"?1:0, x.h||"", x.items||[]]);
+  const sa=secs(a.s), sb=secs(b.s); if(b.s!==undefined){ if(sa.length!==sb.length) return false;
+    for(let i=0;i<sa.length;i++){ if(!!sa[i][0]!==!!sb[i][0] || (sa[i][2]||[]).length!==(sb[i][2]||[]).length) return false;
+      pairs.push([n(sa[i][1]), n(sb[i][1])]); (sa[i][2]||[]).forEach((x,j)=>pairs.push([n(x), n(sb[i][2][j])])); } }
+  return pairs.every(([x,y])=>spellOnly(x,y));
+}
+const editedBack = (r, at, nr) => feat("moveback") && r && (r.rv==="approve"||r.rv==="release") && !(feat("spellfix") && nr && onlySpelling(r, nr)) ? {rv:"proof", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:at,
   rvLog:[...(r.rvLog||[]), {from:r.rv, to:"proof", by:myName(), uid:me, at, back:true, edited:true}].slice(-logKeep(30))} : null;
 // “Edit” next to the inbox buttons: edit directly, or request a change
 const rvEditBtn = r => !feat("rvedit") || offline || !recipesOnline || isPublic() || !(may("edit")||can("suggest")) ? ""
