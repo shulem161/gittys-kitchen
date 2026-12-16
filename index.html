@@ -314,6 +314,7 @@ body.cb-open{overflow:hidden}
 .mn-dietline{margin:4px 0 8px}
 .dr-list{list-style:none;padding:0;margin:0;display:grid;gap:10px}.dr-list li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.dr-list li>a{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit;min-width:0}
 .ed-why{margin-top:6px;font-weight:400}.ed-why code{display:block;white-space:pre-wrap;font-size:.85em;opacity:.8;margin-top:4px}
+#ed-err.info{color:inherit;background:var(--soft,#f3f5fa);border-left:4px solid #f0b429;padding:10px 12px;border-radius:10px}
 #ed-drafts .note-box{margin:6px 0 12px;padding:10px 12px;border-radius:12px;background:var(--soft,#f3f5fa)}#ed-dsaved{margin-left:8px}
 .cal-line{margin:18px 0}.cal-box{border:1px solid var(--line,#e3e6ee);border-radius:14px;padding:12px 16px;background:var(--card,#fff)}.cal-box p{margin:6px 0 0}
 .mn-courses{border:0;padding:0;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px 16px}
@@ -1636,7 +1637,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
-  ["editsave","5.39","2026-12-15","Employees' recipe edits save again","Fixes “Couldn't save … didn't allow this change for your account” when an employee who may edit recipes directly saved a recipe: the app also wrote who gave the recipe, unchanged, and the cookbook refused that. Now it's only written when it really changed. If someone who may not change who gave it tries to, everything else still saves and a message says that “who gave it” didn't change. Anything kept in My drafts can be opened and saved again.", false],
+  ["editsave","5.39","2026-12-15","Employees' recipe edits save again","Fixes “Couldn't save … didn't allow this change for your account” when an employee who may edit recipes directly saved a recipe: the app also wrote who gave the recipe, unchanged, and the cookbook refused that. Now an employee's Save writes only what they may change; anything they may not change (like who gave it) is kept in My drafts, with a message saying what didn't save and why. Anything kept in My drafts can be opened and saved again.", false],
   ["pasteai","5.38","2026-12-14","Paste a recipe, the AI fixes it","In Scan a recipe there's a new “📋 Paste a recipe” button: paste a recipe copied from a text message, WhatsApp, an email or a website, tap “Fix it with AI”, and it's set out neatly with its ingredients, steps and category, ready to check and add.", false],
   ["teamchat","5.37","2026-12-14","Team messages like a texting app","Team messages now work like WhatsApp: one chat with each person (plus one for the whole team and one for the admins), with all your messages to each other in it and the newest at the bottom. Tap ↩ Reply on a message to answer it – the answer shows the message it refers to, and tapping that jumps to it. Tap 🍰 to attach a recipe; tapping it opens the recipe. “Ask the team” on a recipe goes into the chat with that recipe attached. Earlier conversations are put into the chat they belong to, in the order the messages came. Proofreading requests are still listed below the chats.", false],
   ["writeinscan","5.36","2026-12-14","Write a recipe inside Scan a recipe","“Write it yourself” is now a button inside Scan a recipe (next to Take a photo and Choose a file) instead of its own tile on the home page. People who can't scan still get the Write a recipe tile.", false],
@@ -6048,10 +6049,36 @@ function editor(r, cat, sub, draft){
       draftsLoad().then(()=>{ const box=document.getElementById("ed-drafts"); if(!box || DR.id) return;
         const mine=Object.entries(DRAFTS).filter(([id,d])=>id!==DR.id && (draftWhat.subId ? d.subId===draftWhat.subId : draftWhat.rid ? d.rid===draftWhat.rid : false)).sort((a,b)=>b[1].at-a[1].at);
         if(mine.length) box.innerHTML=`<div class="note-box">📝 You have ${mine.length===1?"a draft":mine.length+" drafts"} of this recipe, last from ${esc(fmtWhen(mine[0][1].at))}. <a class="link" href="#draft-${esc(mine[0][0])}">Open ${mine.length===1?"it":"the newest"}</a>${mine.length>1?` · <a class="link" href="#drafts">See all</a>`:""}</div>`; }); }
+    // editsave: an employee's direct edit saves everything they may change; anything they may not (or that the cookbook
+    // refuses) stays in My drafts, with a message saying what didn't save and why. (Before, the app also re-saved the whole
+    // recipe – category, who sees it, labels – which employees may not change, so the whole Save failed.)
+    const empSave=async(id, r, d, credit)=>{
+      const btn=F.querySelector(".primary"), core={t:d.t, by:d.by, n:d.n, pre:d.pre, kind:d.kind, time:d.time, serves:d.serves, s:d.s, updated:Date.now(), ...(d.history?{history:d.history}:{})};
+      // only what the person really changed is written; anything else that differs is a side effect and is left alone, quietly
+      const sameList=(a,b)=>JSON.stringify([...(a||[])].sort())===JSON.stringify([...(b||[])].sort());
+      const extras=[["the “Also in” categories", d.also && !sameList(d.also, r.also)?{also:d.also}:null], ["who gave it", credit===null?false:(credit&&Object.keys(credit).length?credit:null)]];
+      const skipped=extras.filter(x=>x[1]===false).map(x=>x[0]), want=extras.filter(x=>x[1]);
+      const ref=db.collection("recipes").doc(id), denied=e=>/permission/i.test(String((e&&e.code)||"")+(e&&e.message||""));
+      try{ await ref.update(Object.assign({}, core, ...want.map(x=>x[1]))); }
+      catch(e){ if(!denied(e) || !want.length) throw e;
+        await ref.update(core);
+        for(const [label, f] of want){ try{ await ref.update(f); }catch(e2){ skipped.push(label); } } }
+      try{ const eb=editedBack(r, Date.now()); if(eb) await ref.update(eb); }catch(e){}
+      try{ await saveVersion(Object.assign({}, r, d, {id}), "Edited"); }catch(e){}
+      nutrLoad().then(()=>recalcAfterSave(Object.assign({id}, r, d)));
+      if(skipped.length){
+        clearTimeout(DR.timer); await saveDraft();
+        const er=F.querySelector("#ed-err"); er.classList.add("info");
+        er.innerHTML=`<b>Saved – except ${esc(skipped.join(" and "))}.</b> You don't have permission to change ${skipped.length===1?"that":"those"}, so ${skipped.length===1?"it's":"they're"} kept in <a class="link" href="#drafts">📝 My drafts</a>. Ask ${esc(ADMIN_NAME)} to change ${skipped.length===1?"it":"them"}. <a class="link" href="#${esc(id)}">Open the recipe</a>`;
+        er.hidden=false; er.scrollIntoView({block:"center", behavior:"smooth"}); toast("Saved – some changes need permission");
+        btn.disabled=false; btn.textContent="Save changes"; return;
+      }
+      draftDone(); toast("Changes saved"); location.hash=id;
+    };
     const draftDone=()=>{ DR.done=true; clearTimeout(DR.timer); if(DR.id && db){ db.collection("drafts").doc(DR.id).delete().catch(()=>{}); delete DRAFTS[DR.id]; } };
     const submitInner=async e=>{
       e.preventDefault(); sync();
-      const err=F.querySelector("#ed-err"); const fail=m=>{err.textContent=m; err.hidden=false; if(feat("drafts")){ toast(m); err.scrollIntoView({block:"center", behavior:"smooth"}); } };
+      const err=F.querySelector("#ed-err"); const fail=m=>{err.classList.remove("info"); err.textContent=m; err.hidden=false; if(feat("drafts")){ toast(m); err.scrollIntoView({block:"center", behavior:"smooth"}); } };
       // drafts: when saving fails, say what the problem was (and show the details on tap)
       const failWhy=(x, verb)=>{ if(!feat("drafts")) return fail(verb==="send" ? "Couldn't send. Check your internet connection and try again." : "Couldn't save. Check your internet connection and try again.");
         const w=saveWhy(x); err.innerHTML=`<b>Couldn't ${verb==="send"?"send":"save"}.</b> ${esc(w.msg)} Your draft is kept.<details class="ed-why"><summary>What went wrong</summary><code>${esc(w.detail)}</code></details>`; err.hidden=false;
@@ -6124,8 +6151,7 @@ function editor(r, cat, sub, draft){
           const d=toDoc(Object.assign({}, rec, {c:r.c, sec:r.sec||""}));
           // editsave: “who gave it” is only written when it really changed (writing it unchanged was refused, so Save failed)
           const credit = !(rec.creditUid!==undefined&&feat("creditlink")) ? {} : !feat("editsave") ? {creditUid:rec.creditUid, giver:rec.giver||""} : empCreditChange(r, rec);
-          // not allowed to change who gave it: save everything else, and say that part didn't change
-          if(credit===null) setTimeout(()=>toast(`Saved – but “who gave it” didn't change: only ${ADMIN_NAME} or whoever added the recipe can change that.`), 900);
+          if(feat("editsave")) return await empSave(id, r, d, credit);
           await db.collection("recipes").doc(id).update(Object.assign({t:d.t, by:d.by, n:d.n, pre:d.pre, kind:d.kind, time:d.time, serves:d.serves, s:d.s, ...(d.also?{also:d.also}:{}), ...(credit||{}), updated:Date.now()}, d.history?{history:d.history}:{}));
           const eb=editedBack(r, Date.now()); if(eb) await db.collection("recipes").doc(id).update(eb);
         } else
