@@ -1536,7 +1536,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.39";
+const WEB_VERSION = "5.40";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1637,6 +1637,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["actforever","5.40","2026-12-15","Activity keeps everything forever","Activity no longer forgets: before, each recipe kept only its last 12 changes and last 30 inbox steps, so older things dropped out of Activity. Now everything done from here on stays there for good.", false],
   ["editsave","5.39","2026-12-15","Employees' recipe edits save again","Fixes “Couldn't save … didn't allow this change for your account” when an employee who may edit recipes directly saved a recipe: the app also wrote who gave the recipe, unchanged, and the cookbook refused that. Now an employee's Save writes only what they may change; anything they may not change (like who gave it) is kept in My drafts, with a message saying what didn't save and why. Anything kept in My drafts can be opened and saved again.", false],
   ["pasteai","5.38","2026-12-14","Paste a recipe, the AI fixes it","In Scan a recipe there's a new “📋 Paste a recipe” button: paste a recipe copied from a text message, WhatsApp, an email or a website, tap “Fix it with AI”, and it's set out neatly with its ingredients, steps and category, ready to check and add.", false],
   ["teamchat","5.37","2026-12-14","Team messages like a texting app","Team messages now work like WhatsApp: one chat with each person (plus one for the whole team and one for the admins), with all your messages to each other in it and the newest at the bottom. Tap ↩ Reply on a message to answer it – the answer shows the message it refers to, and tapping that jumps to it. Tap 🍰 to attach a recipe; tapping it opens the recipe. “Ask the team” on a recipe goes into the chat with that recipe attached. Earlier conversations are put into the chat they belong to, in the order the messages came. Proofreading requests are still listed below the chats.", false],
@@ -3637,7 +3638,7 @@ function publicPage(){
   app.querySelectorAll("[data-pa]").forEach(c=>c.onchange=async()=>{ try{ await savePub({allow:{[c.dataset.pa]:c.checked}}); toast(c.checked?"Public members can do this now":"Public members can't do this now"); }catch(e){ c.checked=!c.checked; toast("Couldn't save. Check your connection."); } });
   app.querySelectorAll("[data-pc]").forEach(b=>b.onclick=async()=>{ const c=b.dataset.pc, v=b.dataset.pv==="1";
     if(v){ const L=RECIPES.filter(r=>r.c===c && !pubVisible(r) && !r.rv && !isPriv(r)); b.disabled=true;
-      try{ for(let i=0;i<L.length;i+=400){ const bt=db.batch(); L.slice(i,i+400).forEach(r=>bt.update(db.collection("recipes").doc(r.id),{rv:"proof", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:Date.now(), rvLog:[...(r.rvLog||[]), {from:"", to:"proof", by:myName(), uid:me, at:Date.now()}].slice(-30)})); await bt.commit(); }
+      try{ for(let i=0;i<L.length;i+=400){ const bt=db.batch(); L.slice(i,i+400).forEach(r=>bt.update(db.collection("recipes").doc(r.id),{rv:"proof", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:Date.now(), rvLog:[...(r.rvLog||[]), {from:"", to:"proof", by:myName(), uid:me, at:Date.now()}].slice(-logKeep(30))})); await bt.commit(); }
         L.forEach(r=>{ r.rv="proof"; r.rvUids=[]; }); toast(L.length?`${L.length} hidden ${L.length===1?"recipe went":"recipes went"} to Need to proofread. They go public after the three steps.`:"Nothing hidden to send"); renderAcct(); }
       catch(e){ toast("Couldn't save. Check your connection."); } const y=window.scrollY; publicPage(); window.scrollTo(0,y); return; }
     const ids=RECIPES.filter(r=>r.c===c && !(v && isPriv(r))).map(r=>r.id); b.disabled=true; b.textContent="Saving…";
@@ -4888,7 +4889,7 @@ async function moveRecipes(ids, cat, sec){
   sec = isSpecial(cat) ? (sec||"").trim() : "";
   let n=0;
   for(const id of ids){ const r=RECIPES.find(x=>x.id===id); if(!r || (r.c===cat && (r.sec||"")===sec)) continue;
-    const code=nextCode(cat, sec), history=[...(r.history||[]), Object.assign({a:"moved", by:myName(), at:Date.now(), from:r.c+(r.sec?" · "+r.sec:"")}, feat("undomove")?{fromC:r.c, fromSec:r.sec||"", fromCode:r.code||"", to:cat, toSec:sec}:{})].slice(-12), oldCodes=freeCode(r, code);
+    const code=nextCode(cat, sec), history=[...(r.history||[]), Object.assign({a:"moved", by:myName(), at:Date.now(), from:r.c+(r.sec?" · "+r.sec:"")}, feat("undomove")?{fromC:r.c, fromSec:r.sec||"", fromCode:r.code||"", to:cat, toSec:sec}:{})].slice(-logKeep(12)), oldCodes=freeCode(r, code);
     await db.collection("recipes").doc(id).update({c:cat, sec, code, oldCodes, history, updated:Date.now()});
     Object.assign(r, {c:cat, sec, code, oldCodes, history}); n++; }
   return n;
@@ -4902,7 +4903,7 @@ async function undoMove(r){
   const e=undoableMove(r); if(!e) return false;
   const back=e.fromCode && !RECIPES.some(x=>x.id!==r.id && x.code===e.fromCode) ? e.fromCode : nextCode(e.fromC, e.fromSec||"");
   const now=Date.now(), oldCodes=freeCode(r, back).filter(o=>o.code!==back),
-    history=[...(r.history||[]), {a:"moved", by:myName(), at:now, from:r.c+(r.sec?" · "+r.sec:""), undo:true}].slice(-12);
+    history=[...(r.history||[]), {a:"moved", by:myName(), at:now, from:r.c+(r.sec?" · "+r.sec:""), undo:true}].slice(-logKeep(12));
   const upd={c:e.fromC, sec:e.fromSec||"", code:back, oldCodes, history, updated:now};
   await db.collection("recipes").doc(r.id).update(upd); Object.assign(r, upd); usedCodes.add(back);
   return true;
@@ -5621,7 +5622,9 @@ let unsubCodes = null, unsubLook = null, unsubPub = null, unsubEmp = null;
 let maxNo = 0;                // highest recipe number used so far
 let onlineIds = new Set();    // every recipe id stored online (including deleted ones)
 let unsubRecipes = null;
-const withHistory = (rec, base, action, by) => { rec.history = [...((base&&base.history)||[]), {a:action, by:by||"a member", at:Date.now()}].slice(-12); return rec; };
+// actforever: Activity keeps everything forever – a recipe's history and its inbox steps are no longer cut to the last 12 / 30
+const logKeep = n => feat("actforever") ? 5000 : n;
+const withHistory = (rec, base, action, by) => { rec.history = [...((base&&base.history)||[]), {a:action, by:by||"a member", at:Date.now()}].slice(-logKeep(12)); return rec; };
 const historyLines = r => (r.history||[]).slice(-6).map(h=>h.a==="moved" ? `Moved here${h.from?" from "+h.from:""} by ${h.by} on ${fmtDate(h.at)}` : `${h.a==="added"?"Added":"Changed"} by ${h.by} on ${fmtDate(h.at)}`);
 const toDoc = r => ({pub: r.pub===undefined ? pubDefault(r.c) : !!r.pub, ...(r.snackKind?{snackKind:r.snackKind}:{}), ...(r.creditUid?{creditUid:r.creditUid}:{}), ...(r.giver?{giver:r.giver}:{}), ...(r.ownerUid?{ownerUid:r.ownerUid}:{}), ...(Array.isArray(r.givers)?{givers:r.givers, creditUids:r.givers.map(g=>g.uid).filter(Boolean)}:{}), ...(Array.isArray(r.meals)?{meals:r.meals}:{}), ...(Array.isArray(r.dish)?{dish:r.dish}:{}), ...(r.pesach?{pesach:true}:{}), ...(r.priv?{priv:true}:{}), ...(Array.isArray(r.also)?{also:r.also.filter(x=>x&&x!==r.c)}:{}), c:r.c, t:r.t, by:r.by||"", n:r.n||"", pre:r.pre||[], kind:r.kind||"", time:r.time||"", serves:r.serves||"", sec:r.sec||"", ...(r.no?{no:r.no}:{}), ...(r.code?{code:r.code}:{}), ord:r.ord||0, deleted:false, updated:Date.now(), ...(r.history?{history:r.history}:{}),
   s:r.s.map(([ing,h,items])=>({k:ing?"ing":"step", h:h||"", items:items}))});
@@ -6095,7 +6098,7 @@ function editor(r, cat, sub, draft){
       if(sub){   // fixing a recipe in an inbox: save it there; it goes on through the inboxes
         btn0.disabled=true; btn0.textContent="Saving…";
         const d=toDoc({c, t, also, ...(src&&Array.isArray(src.meals)?{meals:src.meals}:{}), ...(src&&Array.isArray(src.dish)?{dish:src.dish}:{}), by:F.querySelector("#ed-by").value.trim(), n:F.querySelector("#ed-n").value.trim(), pre:[...pre], kind:F.querySelector("#ed-k").value, time:F.querySelector("#ed-time").value.trim(), serves:F.querySelector("#ed-serves").value.trim(), sec:F.querySelector("#ed-sec").value.trim(), s});
-        const back = feat("moveback") && stageOf(sub)!=="proof" ? {stage:"proof", proofUid:"", proofBy:"", approvedUid:"", approvedBy:"", uids:[], log:[...(sub.log||[]), {from:stageOf(sub), to:"proof", by:myName(), uid:me, at:Date.now(), back:true, edited:true}].slice(-30)} : {};
+        const back = feat("moveback") && stageOf(sub)!=="proof" ? {stage:"proof", proofUid:"", proofBy:"", approvedUid:"", approvedBy:"", uids:[], log:[...(sub.log||[]), {from:stageOf(sub), to:"proof", by:myName(), uid:me, at:Date.now(), back:true, edited:true}].slice(-logKeep(30))} : {};
         const revs = [...subRevs(sub), {by:myName(), uid:me, at:Date.now(), s:d.s, t:d.t}].slice(-15);
         const recode = feat("subcode") && sub.code && !sub.editOf && !codeFits(sub.code, d.c, d.sec||"") ? {code:""} : {};
         try{ await db.collection("submissions").doc(sub.id).update(Object.assign({c:d.c,t:d.t,by:d.by,n:d.n,pre:d.pre,kind:d.kind,time:d.time,serves:d.serves,sec:d.sec,s:d.s, ...(d.also?{also:d.also}:{}), fixedBy:myName(), fixedAt:Date.now(), revs}, back, recode));
@@ -6234,7 +6237,7 @@ function subPanel(st){
 function wireSubPanel(after){
   app.querySelectorAll("[data-sx]").forEach(b=>b.onclick=async()=>{ const x=subs.find(z=>z.id===b.dataset.sid); if(!x) return; const k=b.dataset.sx, now=Date.now(), from=stageOf(x);
     if(k==="decline" && !b.dataset.sure){ b.dataset.sure="1"; b.textContent="Tap again to decline"; b.classList.add("warn"); return; }
-    const log=to=>[...(x.log||[]), {from, to, by:myName(), uid:me, at:now}].slice(-30);
+    const log=to=>[...(x.log||[]), {from, to, by:myName(), uid:me, at:now}].slice(-logKeep(30));
     const data = k==="yoOk" ? {stage:"approve", uids:[...(x.uids||[]).filter(u=>u!==me), me], proofBy:myName(), proofUid:me, proofAt:now, log:log("approve")}
       : k==="nkProof" ? {stage:"proof", log:log("proof")} : k==="nkYo" ? {stage:"yoely", log:log("yoely"), ...(feat("private")?{priv:true}:{}), ...(x.hu?{hu:false}:{})}
       : {status:"rejected", decided:now, declinedBy:myName(), declinedUid:me};
@@ -6252,7 +6255,7 @@ const huCanPut = r => mayHu() && recipesOnline && !offline && (!r.rv || r.rv==="
 async function yoelyPut(r, hu){
   const now=Date.now(), box = hu && huOn() ? "hu" : "yoely", nm = INBOX_NAME[box];
   const ok = await setRv(r, {rv:"yoely", yoelyFrom:r.rv||"", ...(feat("private")?{priv:true, pub:false}:{}), ...(huOn()&&(hu||r.hu)?{hu:!!hu}:{}), rvUids:[], rvAsk:[], rvBy:myName(), rvAt:now,
-    rvLog:[...(r.rvLog||[]), {from:r.rv||"", to:box, by:myName(), uid:me, at:now}].slice(-30)}, "Put in "+nm);
+    rvLog:[...(r.rvLog||[]), {from:r.rv||"", to:box, by:myName(), uid:me, at:now}].slice(-logKeep(30))}, "Put in "+nm);
   if(ok) notifyWatchers("watch-yoely", `A recipe is in ${nm}`, `“${r.t}” is waiting in ${nm}.`, "#"+box, "inbox_tray");
   return ok;
 }
@@ -6300,7 +6303,7 @@ const moveBoxes = () => MOVE_BOXES.filter(b => b==="proof" || (b==="yoely" ? fea
 async function inboxMoveRecipe(r, toBox, reason){
   const now=Date.now(), from=r.rv, fromBox=boxOf(r.rv, r), to = toBox==="hu" ? "yoely" : toBox, priv = to==="yoely" && feat("private");
   const d = {rv:to, rvUids:[], rvAsk:[], rvBy:myName(), rvAt:now, rvNote: to==="kosher" ? reason : "", rvNoteBy: to==="kosher" ? myName() : "",
-    rvLog:[...(r.rvLog||[]), {from:fromBox, to:toBox, by:myName(), uid:me, at:now, moved:true, reason}].slice(-30)};
+    rvLog:[...(r.rvLog||[]), {from:fromBox, to:toBox, by:myName(), uid:me, at:now, moved:true, reason}].slice(-logKeep(30))};
   if(huOn() && (toBox==="hu" || r.hu)) d.hu = toBox==="hu";
   if(to==="kosher"){ d.kosherFrom = from; d.kosherPub = pubVisible(r); d.pub = false; }
   if(from==="kosher"){ d.kosherFrom = ""; d.kosherPub = null; if(to!=="yoely" && !isPriv(r)) d.pub = r.kosherPub!==false; }
@@ -6310,7 +6313,7 @@ async function inboxMoveRecipe(r, toBox, reason){
 }
 async function inboxMoveSub(x, toBox, reason){
   const now=Date.now(), fromBox=boxOf(stageOf(x), x), to = toBox==="hu" ? "yoely" : toBox;
-  const d = {stage:to, uids:[], proofUid:"", proofBy:"", log:[...(x.log||[]), {from:fromBox, to:toBox, by:myName(), uid:me, at:now, moved:true, reason}].slice(-30), ...(to==="yoely"&&feat("private")?{priv:true}:{}), ...(huOn()&&(toBox==="hu"||x.hu)?{hu:toBox==="hu"}:{})};
+  const d = {stage:to, uids:[], proofUid:"", proofBy:"", log:[...(x.log||[]), {from:fromBox, to:toBox, by:myName(), uid:me, at:now, moved:true, reason}].slice(-logKeep(30)), ...(to==="yoely"&&feat("private")?{priv:true}:{}), ...(huOn()&&(toBox==="hu"||x.hu)?{hu:toBox==="hu"}:{})};
   try{ await db.collection("submissions").doc(x.id).update(d); Object.assign(x, d); toast(`Moved to ${INBOX_NAME[toBox]}`); renderAcct(); return true; }
   catch(e){ toast("Couldn't save. Check your connection."); return false; }
 }
@@ -6337,7 +6340,7 @@ function inboxMovePage(){
 async function nkPut(r, reason){
   const now=Date.now();
   return setRv(r, {rv:"kosher", kosherFrom:r.rv||"", kosherPub:pubVisible(r), pub:false, rvNote:reason||"", rvNoteBy:myName(), rvBy:myName(), rvAt:now, rvUids:[], rvAsk:[],
-    rvLog:[...(r.rvLog||[]), {from:r.rv||"", to:"kosher", by:myName(), uid:me, at:now, ...(reason?{note:reason}:{})}].slice(-30)}, nkHidden()?"Put in Not kosher. It's hidden from the cookbook until it's approved.":"Put in Not kosher. Customers don't see it now.");
+    rvLog:[...(r.rvLog||[]), {from:r.rv||"", to:"kosher", by:myName(), uid:me, at:now, ...(reason?{note:reason}:{})}].slice(-logKeep(30))}, nkHidden()?"Put in Not kosher. It's hidden from the cookbook until it's approved.":"Put in Not kosher. Customers don't see it now.");
 }
 function nkBox(r, btn){
   const old=document.getElementById("nk-box"); if(old) old.remove();
@@ -6394,7 +6397,7 @@ function rvMove(r, to, extra, msg){
     : {from:r.rv, to:to||"done", by:myName(), uid:me, at:now, ...(asked.length?{asked:asked.map(a=>({uid:a.uid, name:a.name}))}:{}), ...(extra&&extra.pub!==undefined?{pub:extra.pub}:{})};
   // the move goes on the asker's name, and the asker is the one who can't take the next step (whoever tapped stays free)
   const uids = to==="proof" ? [] : credit ? [...new Set([...(r.rvUids||[]), ...asked.map(a=>a.uid)])] : [...new Set([...(r.rvUids||[]), me, ...asked.map(a=>a.uid)])];
-  return setRv(r, Object.assign({rv:to, rvBy:myName(), rvAt:now, rvUids:uids, rvAsk:[], rvLog:[...(r.rvLog||[]), entry].slice(-30)}, extra||{}), msg);
+  return setRv(r, Object.assign({rv:to, rvBy:myName(), rvAt:now, rvUids:uids, rvAsk:[], rvLog:[...(r.rvLog||[]), entry].slice(-logKeep(30))}, extra||{}), msg);
 }
 const RV_STEP = {get yoely(){ return "📥 Put in "+YO(); }, get out(){ return "Taken out of "+YO(); }, kosher:"🚫 Put in Not kosher", "kosher-ok":"✓ Checked: kosher, taken out of Not kosher", approve:"Proofread ✓ → For approval", release:"Approved → Ready to release", done:"Released", proof:"Put in Need to proofread"};
 const rvLogHTML = log => log.slice().reverse().map(e=>e.moved ? `<li><b>⇄ Moved from ${esc(INBOX_NAME[e.from]||e.from||"the cookbook")} to ${esc(INBOX_NAME[e.to]||e.to)}</b> by ${esc(e.by)} · ${fmtDate(e.at)}${e.reason&&!feat("recact")?`<br><small>Why: ${esc(e.reason)}</small>`:""}</li>` : `<li><b>${e.from==="yoely"&&e.back?"↩ Taken out of "+YO()+""+(e.to==="proof"?", back to Need to proofread":""):e.edited?"✎ Edited – back to "+(INBOX_NAME[e.to]||e.to):e.undo?"↩ Undone – back to "+(INBOX_NAME[e.to]||e.to):e.back?"↩ Moved back to "+(INBOX_NAME[e.to]||e.to):e.kosherOk?"✓ Approved out of Not kosher → "+(INBOX_NAME[e.to]||"Need to proofread"):e.from==="kosher"&&e.to==="yoely"?"Out of Not kosher → "+YO()+"":e.from==="yoely"&&e.to==="approve"?"📥 Cleared in "+YO()+" → For approval":RV_STEP[e.to]||e.to}${e.to==="done"?(e.pub===false?" for the team only":" to the public"):""}</b> · moved up by ${esc(e.by)}${(e.asked||[]).length?`, asked by ${e.asked.map(a=>esc(a.name)).join(", ")}`:""} · ${fmtDate(e.at)}</li>`).join("");
@@ -6407,7 +6410,7 @@ const rvLocked = r => (r.rv==="approve"||r.rv==="release") && (r.rvUids||[]).inc
 // Into Need to proofread, so it can go public after the three steps
 async function rvEnter(r){
   if(isPriv(r)){ toast("It's Private: it stays in the family."); return false; }
-  const ok = await setRv(r, {rv:"proof", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:Date.now(), rvLog:[...(r.rvLog||[]), {from:"", to:"proof", by:myName(), uid:me, at:Date.now()}].slice(-30)}, "Sent to Need to proofread. It goes public after the three steps.");
+  const ok = await setRv(r, {rv:"proof", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:Date.now(), rvLog:[...(r.rvLog||[]), {from:"", to:"proof", by:myName(), uid:me, at:Date.now()}].slice(-logKeep(30))}, "Sent to Need to proofread. It goes public after the three steps.");
   if(ok) notifyWatchers("watch-proof", `${myName()} wants a recipe to go public`, `“${r.t}” is in Need to proofread.`, "#"+r.id, "eyes");
   return ok;
 }
@@ -6415,31 +6418,31 @@ const rvActs = {
   // before “Not kosher recipes hidden from the cookbook” is approved: the 4.17 buttons
   nkOut: r => { const now=Date.now(), back=r.kosherFrom||"";
     return setRv(r, {rv:back, pub:r.kosherPub!==false, kosherPub:null, kosherFrom:"", rvNote:"", rvNoteBy:"", rvBy:myName(), rvAt:now, rvAsk:[],
-      rvLog:[...(r.rvLog||[]), {from:"kosher", to:"kosher-ok", by:myName(), uid:me, at:now}].slice(-30)}, back?`Taken out of Not kosher, back in ${INBOX_NAME[back]}`:"Taken out of Not kosher"); },
+      rvLog:[...(r.rvLog||[]), {from:"kosher", to:"kosher-ok", by:myName(), uid:me, at:now}].slice(-logKeep(30))}, back?`Taken out of Not kosher, back in ${INBOX_NAME[back]}`:"Taken out of Not kosher"); },
   nkFix: async r => { const ok = await setRv(r, {rv:"proof", kosherPub:null, kosherFrom:"", rvNote:"", rvNoteBy:"", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:Date.now(),
-      rvLog:[...(r.rvLog||[]), {from:"kosher", to:"proof", by:myName(), uid:me, at:Date.now()}].slice(-30)}, "Sent to Need to proofread. It's released after the three steps.");
+      rvLog:[...(r.rvLog||[]), {from:"kosher", to:"proof", by:myName(), uid:me, at:Date.now()}].slice(-logKeep(30))}, "Sent to Need to proofread. It's released after the three steps.");
     if(ok) notifyWatchers("watch-proof", `A recipe was fixed to be kosher`, `“${r.t}” is in Need to proofread.`, "#"+r.id, "pencil2"); return ok; },
   nkOk: async r => { const now=Date.now();
     const ok = await setRv(r, {rv:"proof", pub:r.kosherPub!==false, kosherPub:null, kosherFrom:"", rvNote:"", rvNoteBy:"", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:now,
-      rvLog:[...(r.rvLog||[]), {from:"kosher", to:"proof", by:myName(), uid:me, at:now, kosherOk:true}].slice(-30)}, "Approved – back in the cookbook, and now in Need to proofread");
+      rvLog:[...(r.rvLog||[]), {from:"kosher", to:"proof", by:myName(), uid:me, at:now, kosherOk:true}].slice(-logKeep(30))}, "Approved – back in the cookbook, and now in Need to proofread");
     if(ok) notifyWatchers("watch-proof", `A recipe is out of Not kosher`, `“${r.t}” is in Need to proofread.`, "#"+r.id, "pencil2"); return ok; },
   // nkyoely: out of Not kosher, on to Yoely instead of Need to proofread
   nkYo: async r => { const now=Date.now();
     const ok = await setRv(r, Object.assign({rv:"yoely", yoelyFrom:"", ...(feat("private")?{priv:true}:{}), ...(r.hu?{hu:false}:{}), kosherPub:null, kosherFrom:"", rvNote:"", rvNoteBy:"", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:now,
-      rvLog:[...(r.rvLog||[]), {from:"kosher", to:"yoely", by:myName(), uid:me, at:now, ...(nkHidden()?{kosherOk:true}:{})}].slice(-30)}, feat("private")?{pub:false}:nkHidden()?{pub:r.kosherPub!==false}:{}), nkHidden()?"Approved – back in the cookbook, and now in "+YO()+"":"Sent to "+YO()+"");
+      rvLog:[...(r.rvLog||[]), {from:"kosher", to:"yoely", by:myName(), uid:me, at:now, ...(nkHidden()?{kosherOk:true}:{})}].slice(-logKeep(30))}, feat("private")?{pub:false}:nkHidden()?{pub:r.kosherPub!==false}:{}), nkHidden()?"Approved – back in the cookbook, and now in "+YO()+"":"Sent to "+YO()+"");
     if(ok) notifyWatchers("watch-yoely", `A recipe is in ${YO()}`, `“${r.t}” came out of Not kosher and is waiting in ${YO()}.`, "#yoely", "inbox_tray"); return ok; },
   ok: r => rvMove(r, "approve", {rvNote:"", rvNoteBy:""}, "Proofread ✓ – now in For approval"),
   // Yoely: cleared goes straight to For approval (whoever clears it is written down, so they can't do the next step); taken out goes back where it was
   yoOk: async r => { const ok = await rvMove(r, "approve", {yoelyFrom:"", rvNote:"", rvNoteBy:""}, "Cleared – now in For approval. Two other people approve and release it.");
     if(ok) notifyWatchers("watch-approve", `A recipe is ready for approval`, `“${r.t}” was cleared in ${YO()} and is in For approval.`, "#"+r.id, "point_right"); return ok; },
   yoOut: r => { const now=Date.now(), back=r.yoelyFrom==="proof"?"proof":"";
-    return setRv(r, {rv:back, yoelyFrom:"", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:now, rvLog:[...(r.rvLog||[]), {from:"yoely", to:back||"out", by:myName(), uid:me, at:now, back:true}].slice(-30)},
+    return setRv(r, {rv:back, yoelyFrom:"", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:now, rvLog:[...(r.rvLog||[]), {from:"yoely", to:back||"out", by:myName(), uid:me, at:now, back:true}].slice(-logKeep(30))},
       back?"Taken out of "+YO()+", back in Need to proofread":"Taken out of "+YO()+""); },
   approve: r => rvMove(r, "release", null, "Approved – now in Ready to release"),
   back: r => rvMove(r, "proof", null, "Back in Need to proofread"),
   undo: r => { const e=lastMove(r); if(!e) return false; const now=Date.now(), movers=[e.uid, e.tappedUid, ...(e.credited||[]).map(a=>a.uid)].filter(Boolean);
     return setRv(r, {rv:e.from, rvBy:myName(), rvAt:now, rvAsk:[], rvUids: e.from==="proof" ? [] : (r.rvUids||[]).filter(u=>!movers.includes(u)),
-      rvLog:[...(r.rvLog||[]), {from:r.rv, to:e.from, by:myName(), uid:me, at:now, back:true, undo:true}].slice(-30)}, `Undone – back in ${INBOX_NAME[e.from]}`); },
+      rvLog:[...(r.rvLog||[]), {from:r.rv, to:e.from, by:myName(), uid:me, at:now, back:true, undo:true}].slice(-logKeep(30))}, `Undone – back in ${INBOX_NAME[e.from]}`); },
   pub: r => rvMove(r, "", {pub:true}, "Released to the public"),
   priv: r => rvMove(r, "", {pub:false}, "Released for the team only"),
   fix: (r, note) => setRv(r, {rvNote:note, rvNoteBy:myName()}, "Marked: needs changes"),
@@ -6452,7 +6455,7 @@ const lastMove = r => { const L=r.rvLog||[], e=L[L.length-1];
   return e && e.to===r.rv && ["proof","approve"].includes(e.from) && !e.back && (e.uid===me || e.tappedUid===me || (e.credited||[]).some(a=>a.uid===me)) ? e : null; };
 // A recipe in For approval or Ready to release that gets edited goes back to Need to proofread
 const editedBack = (r, at) => feat("moveback") && r && (r.rv==="approve"||r.rv==="release") ? {rv:"proof", rvUids:[], rvAsk:[], rvBy:myName(), rvAt:at,
-  rvLog:[...(r.rvLog||[]), {from:r.rv, to:"proof", by:myName(), uid:me, at, back:true, edited:true}].slice(-30)} : null;
+  rvLog:[...(r.rvLog||[]), {from:r.rv, to:"proof", by:myName(), uid:me, at, back:true, edited:true}].slice(-logKeep(30))} : null;
 // “Edit” next to the inbox buttons: edit directly, or request a change
 const rvEditBtn = r => !feat("rvedit") || offline || !recipesOnline || isPublic() || !(may("edit")||can("suggest")) ? ""
   : `<a class="btn sm" href="${r.rvNote&&(!feat("fixlink")||mayFix(r))?fixHref(r.id, r.rvNote):"#edit-"+esc(r.id)}">✎ ${may("edit")?"Edit":"Request a change"}</a>`;
@@ -6534,7 +6537,7 @@ async function approveSub(sub, pub){
     else toast(`“${drop.t}” was merged in, so it's deleted`);
   }
   await db.collection("submissions").doc(sub.id).update({status:"approved", recipeId:rec.id, decided:Date.now(), releasedAs: rec.pub===false?"private":"public", releasedBy:myName(),
-    log:[...(sub.log||[]), {from:"release", to:"done", by:myName(), uid:me, at:Date.now(), pub:rec.pub!==false}].slice(-30)});
+    log:[...(sub.log||[]), {from:"release", to:"done", by:myName(), uid:me, at:Date.now(), pub:rec.pub!==false}].slice(-logKeep(30))});
   if(sub.rq) db.collection("requests").doc(sub.rq).update({status:"done", recipeId:rec.id, decided:Date.now()}).catch(()=>{});
   tellFollowers(sub, {status:"approved", recipeId:rec.id});
   if(sub.cardId && feat("cardphoto")) db.collection("cards").doc(sub.cardId).update({rid:rec.id}).catch(()=>{});
@@ -6804,7 +6807,7 @@ function recipeInbox(stage){
   app.querySelectorAll(".sub-card").forEach(card=>{
     const s=subs.find(x=>x.id===card.dataset.id); if(!s) return;
     const acts=card.querySelector(".sub-acts"), on=(k,f)=>{ const b=acts.querySelector(`[data-ib="${k}"]`); if(b) b.onclick=f; };
-    const logged = (to, extra) => Object.assign({uids:[...new Set([...(s.uids||[]), me])], log:[...(s.log||[]), {from:stageOf(s), to, by:myName(), uid:me, at:Date.now()}].slice(-30)}, extra);
+    const logged = (to, extra) => Object.assign({uids:[...new Set([...(s.uids||[]), me])], log:[...(s.log||[]), {from:stageOf(s), to, by:myName(), uid:me, at:Date.now()}].slice(-logKeep(30))}, extra);
     on("ok", async()=>{ if(await upd(s, logged("approve", {stage:"approve", proofBy:myName(), proofUid:me, proofAt:Date.now(), proofNote:"", proofNoteBy:""}), "Proofread ✓ – sent for approval")) notifyWatchers("watch-approve", `Ready for approval`, `“${s.t}” was proofread by ${myName()}.`, "#approve", "white_check_mark"); });
     on("fix", ()=>{ acts.innerHTML=`<form class="ib-fix"><label>What needs to change? <span class="hint">It stays here until someone fixes it.</span></label><textarea rows="2" maxlength="600"></textarea><div class="row"><button type="submit" class="btn solid">Save</button><button type="button" class="btn" data-ib="cancel">Cancel</button></div></form>`;
       const f=acts.querySelector("form"); f.querySelector("textarea").focus(); on("cancel", ()=>recipeInbox(stage));
@@ -6814,7 +6817,7 @@ function recipeInbox(stage){
     on("back", ()=>upd(s, Object.assign(logged("proof", {stage:"proof", proofUid:"", approvedUid:"", proofBy:"", approvedBy:""}), {uids:[]}), "Sent back to proofread"));
     on("undo", ()=>{ const e=subLast(s); if(!e) return; const to=e.from;
       upd(s, Object.assign(to==="proof" ? {proofUid:"", proofBy:"", approvedUid:"", approvedBy:"", uids:[]} : {approvedUid:"", approvedBy:"", uids:(s.uids||[]).filter(u=>u!==me)},
-        {stage:to, log:[...(s.log||[]), {from:stageOf(s), to, by:myName(), uid:me, at:Date.now(), back:true, undo:true}].slice(-30)}), `Undone – back in ${INBOX_NAME[to]}`); });
+        {stage:to, log:[...(s.log||[]), {from:stageOf(s), to, by:myName(), uid:me, at:Date.now(), back:true, undo:true}].slice(-logKeep(30))}), `Undone – back in ${INBOX_NAME[to]}`); });
     on("pub", async e=>{ e.target.disabled=true; try{ await approveSub(s, true); }catch(err){ e.target.disabled=false; toast("Couldn't release. Check your connection."); } });
     on("priv", async e=>{ e.target.disabled=true; try{ await approveSub(s, false); }catch(err){ e.target.disabled=false; toast("Couldn't release. Check your connection."); } });
     on("ask-reject", ()=>{ acts.innerHTML=`<span class="hint">Decline “${esc(s.t)}”?</span><button type="button" class="btn warn" data-ib="reject">Decline</button><button type="button" class="btn" data-ib="cancel">Cancel</button>`;
@@ -6840,8 +6843,8 @@ function declinedPage(){
   app.querySelectorAll("[data-reopen]").forEach(b=>b.onclick=async()=>{ const x=subs.find(z=>z.id===b.dataset.reopen); if(!x) return; b.disabled=true;
     // declineback: back to the inbox it was declined from, with everything it had been through
     const st = feat("declineback") && INBOX_NAME[x.stage] ? x.stage : "proof";
-    const data = st!=="proof" || feat("declineback") ? {status:"pending", decided:null, log:[...(x.log||[]), {from:"declined", to:st, by:myName(), uid:me, at:Date.now(), back:true}].slice(-30)}
-      : {status:"pending", stage:"proof", decided:null, proofUid:"", proofBy:"", approvedUid:"", approvedBy:"", proofNote:"", proofNoteBy:"", uids:[], log:[...(x.log||[]), {from:"declined", to:"proof", by:myName(), uid:me, at:Date.now(), back:true}].slice(-30)};
+    const data = st!=="proof" || feat("declineback") ? {status:"pending", decided:null, log:[...(x.log||[]), {from:"declined", to:st, by:myName(), uid:me, at:Date.now(), back:true}].slice(-logKeep(30))}
+      : {status:"pending", stage:"proof", decided:null, proofUid:"", proofBy:"", approvedUid:"", approvedBy:"", proofNote:"", proofNoteBy:"", uids:[], log:[...(x.log||[]), {from:"declined", to:"proof", by:myName(), uid:me, at:Date.now(), back:true}].slice(-logKeep(30))};
     if(feat("declineback") && !x.stage) data.stage="proof";
     try{ await db.collection("submissions").doc(x.id).update(data); Object.assign(x, data); touchHold(x.code); toast("Sent back to "+(INBOX_NAME[st]||"Need to proofread"));
       const W={proof:"watch-proof", approve:"watch-approve", release:"watch-release", yoely:"watch-yoely"}[st];
