@@ -1536,7 +1536,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.41";
+const WEB_VERSION = "5.42";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1637,6 +1637,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["backup","5.42","2026-12-16","Full backup","Settings → Full backup downloads everything in the cookbook – every recipe, the inboxes, members, menus, team messages, activity and settings, with or without photos – as one file onto your own device. Only the owner and admins see it.", false],
   ["spellfix","5.41","2026-12-15","A spelling fix doesn't send a recipe back","When someone fixes only a spelling mistake in a recipe that's waiting in For approval or Ready to release, it now stays where it is. Any other change – a number or amount, a word added or taken out, a line or part added, moved or removed, another category – still sends it back to Need to proofread, so it's checked again.", false],
   ["actforever","5.40","2026-12-15","Activity keeps everything forever","Activity no longer forgets: before, each recipe kept only its last 12 changes and last 30 inbox steps, so older things dropped out of Activity. Now everything done from here on stays there for good.", false],
   ["editsave","5.39","2026-12-15","Employees' recipe edits save again","Fixes “Couldn't save … didn't allow this change for your account” when an employee who may edit recipes directly saved a recipe: the app also wrote who gave the recipe, unchanged, and the cookbook refused that. Now an employee's Save writes only what they may change; anything they may not change (like who gave it) is kept in My drafts, with a message saying what didn't save and why. Anything kept in My drafts can be opened and saved again.", false],
@@ -5606,7 +5607,7 @@ function openMenu(confirming){
       offline||!can("ai") ? "" : item("#menu", feat("dietmenu") ? "Menu ideas &amp; diets" : "Menu ideas"),
       offline||!can("feedback")||may("inbox") ? "" : item("#feedback","Suggestions &amp; comments"),
     ].filter(Boolean), 0)}
-    ${group("settings","Settings", [item("#account","Account settings"), item("#settings-look", LOOK_SET()), isAdmin()?item("#inbox-settings","Inbox settings"):"", isAdmin()?item("#employees","Employee settings"):"", isAdmin()?item("#public","Customer portal settings", openGolive()?openGolive()+" waiting":"", openGolive()):""].filter(Boolean), isAdmin()?openGolive():0)}
+    ${group("settings","Settings", [item("#account","Account settings"), item("#settings-look", LOOK_SET()), isAdmin()?item("#inbox-settings","Inbox settings"):"", isAdmin()?item("#employees","Employee settings"):"", isAdmin()?item("#public","Customer portal settings", openGolive()?openGolive()+" waiting":"", openGolive()):"", isAdmin()&&feat("backup")&&!offline?item("#backup","Full backup"):""].filter(Boolean), isAdmin()?openGolive():0)}
     <button type="button" role="menuitem" id="m-out" class="m-out">Sign out</button>`;
   m.querySelectorAll(".mgroup").forEach(d=>d.addEventListener("toggle",()=>{ d.open ? menuOpen.add(d.dataset.mg) : menuOpen.delete(d.dataset.mg); }));
   m.onclick=e=>e.stopPropagation();
@@ -7045,6 +7046,28 @@ function empCreditChange(r, rec){
   const same = (r.creditUid||"")===(rec.creditUid||"") && (r.giver||"")===(rec.giver||"");
   if(same) return {};
   return r.ownerUid && r.ownerUid===me ? {creditUid:rec.creditUid||"", giver:rec.giver||""} : null;
+}
+// backup: the owner downloads everything in the cookbook's database as one file, straight to his own device (nothing is
+// sent anywhere else). Sign-in locks and other people's private drafts aren't included; photos can be left out to keep it small.
+const BACKUP_COLS = ["recipes","submissions","photos","cards","users","names","meta","menus","plans","threads","activity","nutrition","requests","feedback","ratings","golive","guide","versions","shares","shareAccess","follows","notify","bells","quiet","codeholds","menuideas","scans","signinIssues","mine","resets"];
+function backupPage(){
+  app.innerHTML=`<section class="wrap tools-page"><div class="section-head" style="margin-top:28px"><h2>💾 Full backup</h2><p>Download everything in the cookbook as one file onto this device</p></div>
+    <div class="panel-a"><p>The file has every recipe (published, hidden and removed), recipes waiting in the inboxes, members and their settings, menus, team messages, activity and the app settings. It's saved only on this device – keep it somewhere safe, because it has your family's and members' details.</p>
+      <label class="tog"><input type="checkbox" id="bk-photos" checked> <span>Include photos <span class="hint">(makes the file much bigger)</span></span></label>
+      <p style="margin-top:12px"><button type="button" class="btn solid" id="bk-go">⬇ Download the backup</button> <span id="bk-st" class="hint"></span></p>
+      <p class="hint">The app itself (its code) is kept safe on GitHub, so this file is all you need to bring the data back.</p></div></section>`;
+  document.getElementById("bk-go").onclick=async()=>{
+    const st=document.getElementById("bk-st"), btn=document.getElementById("bk-go"), photos=document.getElementById("bk-photos").checked; btn.disabled=true;
+    const out={app:"Gitty's Kitchen", version:WEB_VERSION, made:new Date().toISOString(), by:myName(), collections:{}, skipped:[]};
+    for(const c of BACKUP_COLS){ if(!photos && (c==="photos"||c==="cards"||c==="scans")){ out.skipped.push(c+" (photos left out)"); continue; }
+      st.textContent=`Reading ${c}…`;
+      try{ const q=await db.collection(c).get(); out.collections[c]={}; q.docs.forEach(d=>{ let x=d.data(); if(c==="names" && x && x.lock){ x=Object.assign({}, x); delete x.lock; } out.collections[c][d.id]=x; }); }
+      catch(e){ out.skipped.push(c); } }
+    const n=Object.values(out.collections).reduce((a,v)=>a+Object.keys(v).length,0);
+    const blob=new Blob([JSON.stringify(out)], {type:"application/json"}), a=document.createElement("a");
+    a.href=URL.createObjectURL(blob); a.download=`gittys-kitchen-backup-${new Date().toISOString().slice(0,10)}.json`; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    st.textContent=`Done – ${n} items, ${Math.round(blob.size/1024/1024*10)/10} MB.`; btn.disabled=false; toast("Backup downloaded");
+  };
 }
 // What went wrong when saving, in plain words (and the technical detail for "What went wrong")
 function saveWhy(x){ const code=String((x&&x.code)||"").replace(/^firestore\//,""), m=String((x&&x.message)||x||"unknown");
@@ -9885,6 +9908,7 @@ function routePage(){
   if(h==="bin" && mayBin()){ q.value=""; binPage(); window.scrollTo(0,0); return; }
   if(h==="dupes" && (isAdmin()||may("del"))){ q.value=""; dupesPage(); window.scrollTo(0,0); return; }
   if(h==="viewas" && (canViewAs()||viewingAs())){ q.value=""; viewAsPage(); window.scrollTo(0,0); return; }
+  if(h==="backup" && isAdmin() && feat("backup") && !offline){ q.value=""; backupPage(); window.scrollTo(0,0); return; }
   if(h==="employees" && isAdmin()){ q.value=""; employeesPage(); window.scrollTo(0,0); return; }
   if(isPublic() && ((/^(new|edit-|review)/.test(h) && !can("suggest")) || (/^scan/.test(h) && !(can("ai")&&can("suggest"))) || (h==="menu" && !can("ai")) || (h==="requests" && !can("requests")) || (/^feedback/.test(h) && !can("feedback")))){
     q.value=""; toast("That isn't available in your portal."); history.replaceState(null,"",location.pathname+location.search); home(); return; }
