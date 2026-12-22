@@ -1536,7 +1536,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.43";
+const WEB_VERSION = "5.47";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1637,6 +1637,10 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["backupapp","5.47","2026-12-22","Full backup on phones","Full backup now works in the Android app (it saves to your Downloads folder) and on iPhone/iPad (Share → Save to Files), and it shows how big the file is before you save it. (From the weekly check-up.)", false],
+  ["securerules","5.46","2026-12-22","Safer accounts and alerts","From the security check: customers can no longer look up another customer's alert settings; a reset or recovery code works only once (it's used up in the same step that uses it, so it can never be used again); new recovery codes last a year (make a new one any time – older codes still work); and admins can change only the profile fields they manage (status, role, permissions, phone and the like). Approving this also switches on the matching database rules.", false],
+  ["savesafe","5.45","2026-12-22","No overwriting someone else's changes","If someone else saves a recipe while you're editing it, Save now stops instead of silently wiping out their changes: your version is kept in My drafts, and you can look at their changes first or tap “Save mine anyway”.", false],
+  ["msgsafe","5.44","2026-12-22","Messages never get lost","When two people send a team message at the same moment, both messages are kept. Before, one could overwrite the other.", false],
   ["appcheckon","5.43","2026-12-16","App Check switched on","The cookbook's AI (scanning, menu ideas, calories…) now proves it's really this website asking, using your Fraud Defense key “Gittys Kitchen AI”, so nobody can use the AI from somewhere else. Nothing changes for anyone using the app. (Not enforced yet – once Firebase shows the requests as verified for a few days, enforcing it can be turned on in Firebase → App Check.)", false],
   ["backup","5.42","2026-12-16","Full backup","Settings → Full backup downloads everything in the cookbook – every recipe, the inboxes, members, menus, team messages, activity and settings, with or without photos – as one file onto your own device. Only the owner and admins see it.", false],
   ["spellfix","5.41","2026-12-15","A spelling fix doesn't send a recipe back","When someone fixes only a spelling mistake in a recipe that's waiting in For approval or Ready to release, it now stays where it is. Any other change – a number or amount, a word added or taken out, a line or part added, moved or removed, another category – still sends it back to Need to proofread, so it's checked again.", false],
@@ -2332,7 +2336,8 @@ async function issueReset(m){
 }
 async function makeRecoveryCode(){
   const code=makeCode(12), old=profile.rc;
-  await db.collection("resets").doc(code).set({key:nameKey(myName()), uid:me, by:"self", created:Date.now(), expires:null});
+  // securerules: a recovery code now lasts a year (make a new one any time); older codes keep working
+  await db.collection("resets").doc(code).set({key:nameKey(myName()), uid:me, by:"self", created:Date.now(), expires: feat("securerules") ? Date.now()+365*86400000 : null});
   await db.collection("users").doc(me).update({rc:code, rcAt:Date.now()});
   profile.rc=code; profile.rcAt=Date.now(); cacheProfile();
   if(old) db.collection("resets").doc(old).delete().catch(()=>{});
@@ -2349,7 +2354,8 @@ async function finishReset(){
   const nm=store("gk-lastname"); if(!nm) return false;
   const key=nameKey(nm), n=await db.collection("names").doc(key).get();
   if(!n.exists || n.data().uid!==auth.currentUser.uid || !n.data().code) return false;
-  const r=await db.collection("resets").doc(n.data().code).get(); if(!r.exists) return false; const R=r.data();
+  // securerules: the code is gone once used, so the name remembers which profile it came from
+  const r=await db.collection("resets").doc(n.data().code).get(); const R = r.exists ? r.data() : n.data().from ? {uid:n.data().from} : null; if(!R) return false;
   const o=await db.collection("users").doc(R.uid).get(); if(!o.exists) return false; const old=o.data();
   pendingCreate=true;
   try{
@@ -2372,7 +2378,10 @@ async function recoverAccount(name, code, pw){
   try{
     const cred = await auth.createUserWithEmailAndPassword("m"+newId()+"@gittys-kitchen.app", pw);
     const uid = cred.user.uid;
-    try{ await db.collection("names").doc(key).set({uid, email:cred.user.email, code}); }
+    try{
+      if(feat("securerules")){   // the code is used up in the same save that moves the name – it can never be used twice
+        const b=db.batch(); b.set(db.collection("names").doc(key), {uid, email:cred.user.email, code, from:R.uid}); b.delete(db.collection("resets").doc(code)); await b.commit();
+      } else await db.collection("names").doc(key).set({uid, email:cred.user.email, code}); }
     catch(e){ try{ await cred.user.delete(); }catch(_){} throw {code:"gk/badcode"}; }
     let old=null; try{ const o=await db.collection("users").doc(R.uid).get(); if(o.exists) old=o.data(); }catch(e){}
     profile = old ? resetCopy(old, R.uid)
@@ -5263,8 +5272,11 @@ async function markProof(t, ok, note){
   const now=Date.now(), checks=Object.assign({}, t.checks||{}, {[me]:{ok, at:now, name:myName()}});
   const upd={checks, updated:now, lastBy:me, readAt:Object.assign({}, t.readAt||{}, {[me]:now})};
   const text = (ok ? "✓ Looks good" : "✗ Needs changes") + (note ? ": "+note : "");
+  if(feat("msgsafe")) await threadAppend(t, {by:me, name:myName(), text, at:now}, {checks:{[me]:{ok, at:now, name:myName()}}});
+  else {
   upd.msgs=[...(t.msgs||[]), {by:me, name:myName(), text, at:now}].slice(-200);
   await db.collection("threads").doc(t.id).update(upd); Object.assign(t, upd);
+  }
   if(adminUid && t.members.includes(adminUid) && adminUid!==me) notifyAdmin(`${myName()} proofread ${t.rtitle}`, feat("quietnotice") ? noticeText(text) : text, "#team-"+t.id, ok?"white_check_mark":"pencil2");
   notifyPeople(t.members, `${myName()} proofread ${t.rtitle}`, feat("quietnotice") ? noticeText(text) : text, "#team-"+t.id, ok?"white_check_mark":"pencil2");
 }
@@ -5291,11 +5303,26 @@ async function startThread(to, text, r, kind){
   notifyPeople(membersList, ttl, noticeText(text), "#team-"+ref.id, kind==="proof"?"pencil2":"speech_balloon");
   return ref.id;
 }
+// msgsafe: a message is added to the conversation as it is on the server right now (in one transaction), so two people
+// sending at the same moment never wipe out each other's message
+async function threadAppend(t, m, extra){
+  const ref=db.collection("threads").doc(t.id); let out;
+  await db.runTransaction(async tx=>{
+    const s=await tx.get(ref), d=(s.exists && s.data()) || {};
+    out=Object.assign({msgs:[...(d.msgs||[]), m].slice(-200), updated:m.at, lastBy:me, readAt:Object.assign({}, d.readAt||{}, {[me]:m.at})}, extra||{});
+    if(extra && extra.checks) out.checks=Object.assign({}, d.checks||{}, extra.checks);
+    tx.update(ref, out); });
+  Object.assign(t, out); return out;
+}
 async function replyThread(t, text, m0){
   if(previewBlocked()) throw {code:"preview"};
-  const now=m0?m0.at:Date.now(), msgs=[...(t.msgs||[]), m0||{by:me, name:myName(), text, at:now}].slice(-200), readAt=Object.assign({}, t.readAt||{}, {[me]:now});
+  const now=m0?m0.at:Date.now();
+  if(feat("msgsafe")) await threadAppend(t, m0||{by:me, name:myName(), text, at:now}, {done:false});
+  else {
+  const msgs=[...(t.msgs||[]), m0||{by:me, name:myName(), text, at:now}].slice(-200), readAt=Object.assign({}, t.readAt||{}, {[me]:now});
   await db.collection("threads").doc(t.id).update({msgs, updated:now, lastBy:me, readAt, done:false});
   Object.assign(t, {msgs, updated:now, lastBy:me, readAt, done:false});
+  }
   const ttl = t.chat ? `${myName()}${t.chat==="team"?" (to the team)":t.chat==="admins"?" (to the admins)":""}` : `${myName()} replied`, body = noticeText(text || (m0&&m0.ref ? "🍰 "+m0.ref.title : ""));
   if(adminUid && t.members.includes(adminUid) && adminUid!==me) notifyAdmin(ttl, body, "#team-"+t.id, "speech_balloon");
   notifyPeople(t.members, ttl, body, "#team-"+t.id, "speech_balloon");
@@ -5631,7 +5658,7 @@ const withHistory = (rec, base, action, by) => { rec.history = [...((base&&base.
 const historyLines = r => (r.history||[]).slice(-6).map(h=>h.a==="moved" ? `Moved here${h.from?" from "+h.from:""} by ${h.by} on ${fmtDate(h.at)}` : `${h.a==="added"?"Added":"Changed"} by ${h.by} on ${fmtDate(h.at)}`);
 const toDoc = r => ({pub: r.pub===undefined ? pubDefault(r.c) : !!r.pub, ...(r.snackKind?{snackKind:r.snackKind}:{}), ...(r.creditUid?{creditUid:r.creditUid}:{}), ...(r.giver?{giver:r.giver}:{}), ...(r.ownerUid?{ownerUid:r.ownerUid}:{}), ...(Array.isArray(r.givers)?{givers:r.givers, creditUids:r.givers.map(g=>g.uid).filter(Boolean)}:{}), ...(Array.isArray(r.meals)?{meals:r.meals}:{}), ...(Array.isArray(r.dish)?{dish:r.dish}:{}), ...(r.pesach?{pesach:true}:{}), ...(r.priv?{priv:true}:{}), ...(Array.isArray(r.also)?{also:r.also.filter(x=>x&&x!==r.c)}:{}), c:r.c, t:r.t, by:r.by||"", n:r.n||"", pre:r.pre||[], kind:r.kind||"", time:r.time||"", serves:r.serves||"", sec:r.sec||"", ...(r.no?{no:r.no}:{}), ...(r.code?{code:r.code}:{}), ord:r.ord||0, deleted:false, updated:Date.now(), ...(r.history?{history:r.history}:{}),
   s:r.s.map(([ing,h,items])=>({k:ing?"ing":"step", h:h||"", items:items}))});
-const fromDoc = (id,d) => ({id, pub: d.pub===undefined ? undefined : !!d.pub, ...(d.snackKind?{snackKind:d.snackKind}:{}), ...(d.creditUid?{creditUid:d.creditUid}:{}), ...(d.giver?{giver:d.giver}:{}), ...(d.ownerUid?{ownerUid:d.ownerUid}:{}), ...(Array.isArray(d.sharedWith)&&d.sharedWith.length?{sharedWith:d.sharedWith}:{}), ...(Array.isArray(d.givers)?{givers:d.givers}:{}), ...(Array.isArray(d.meals)?{meals:d.meals}:{}), ...(Array.isArray(d.dish)?{dish:d.dish}:{}), ...(d.pesach?{pesach:true}:{}), ...(d.priv?{priv:true}:{}), ...(d.hu?{hu:true}:{}), ...(Array.isArray(d.also)&&d.also.length?{also:d.also}:{}), c:d.c, t:d.t, by:d.by||"", n:d.n||undefined, pre:d.pre, kind:d.kind||"", time:d.time||"", serves:d.serves||"", sec:d.sec||"", no:d.no||0, code:d.code||"", ord:d.ord||0, cover:d.cover||"", coverPhoto:d.coverPhoto||"", history:d.history||[], rv:d.rv||"", rvNote:d.rvNote||"", rvNoteBy:d.rvNoteBy||"", rvBy:d.rvBy||"", rvUids:d.rvUids||[], rvAsk:d.rvAsk||[], rvLog:d.rvLog||[], oldCodes:d.oldCodes||[], kosherPub:d.kosherPub, kosherFrom:d.kosherFrom||"",
+const fromDoc = (id,d) => ({id, ...(d.updated?{updated:+d.updated||0}:{}), pub: d.pub===undefined ? undefined : !!d.pub, ...(d.snackKind?{snackKind:d.snackKind}:{}), ...(d.creditUid?{creditUid:d.creditUid}:{}), ...(d.giver?{giver:d.giver}:{}), ...(d.ownerUid?{ownerUid:d.ownerUid}:{}), ...(Array.isArray(d.sharedWith)&&d.sharedWith.length?{sharedWith:d.sharedWith}:{}), ...(Array.isArray(d.givers)?{givers:d.givers}:{}), ...(Array.isArray(d.meals)?{meals:d.meals}:{}), ...(Array.isArray(d.dish)?{dish:d.dish}:{}), ...(d.pesach?{pesach:true}:{}), ...(d.priv?{priv:true}:{}), ...(d.hu?{hu:true}:{}), ...(Array.isArray(d.also)&&d.also.length?{also:d.also}:{}), c:d.c, t:d.t, by:d.by||"", n:d.n||undefined, pre:d.pre, kind:d.kind||"", time:d.time||"", serves:d.serves||"", sec:d.sec||"", no:d.no||0, code:d.code||"", ord:d.ord||0, cover:d.cover||"", coverPhoto:d.coverPhoto||"", history:d.history||[], rv:d.rv||"", rvNote:d.rvNote||"", rvNoteBy:d.rvNoteBy||"", rvBy:d.rvBy||"", rvUids:d.rvUids||[], rvAsk:d.rvAsk||[], rvLog:d.rvLog||[], oldCodes:d.oldCodes||[], kosherPub:d.kosherPub, kosherFrom:d.kosherFrom||"",
   s:(d.s||[]).map(x=>[x.k==="ing"?1:0, x.h||"", x.items||[]])});
 // Recipes are listed A to Z by category, then by recipe code (101001, 101002…); any without a code go after, A to Z by name.
 const sortName = r => r.t.replace(/^Untitled:\s*/,"").replace(/^[^A-Za-z0-9]+/,"");
@@ -5852,6 +5879,8 @@ function editor(r, cat, sub, draft){
   const RES = feat("drafts") ? EDIT_RESUME : null; EDIT_RESUME = null;
   if(RES){ secs.splice(0, secs.length, ...(RES.secs||[]).map(x=>({ing:!!x.ing, h:String(x.h||""), items:String(x.items||"")}))); if(!secs.length) secs.push({ing:true,h:"",items:""}); pre.splice(0, pre.length, ...(RES.pre||[]).filter(id=>RECIPES.some(x=>x.id===id))); }
   const DR = {id: RES ? RES.id : "", timer:0, done:false, resK: RES ? RES.k : null};
+  // savesafe: when this recipe was last saved as the editor opened it – if someone else saves it meanwhile, Save stops
+  const baseSaved = r ? (RES && RES.base ? +RES.base : (+r.updated||0)) : 0;
   const draftWhat = {rid: r ? r.id : (!sub && target ? target.id : ""), subId: sub ? sub.id : "", cat: cat||""};
   const draw = () => {
     app.innerHTML = `<section class="wrap editor">
@@ -6046,7 +6075,7 @@ function editor(r, cat, sub, draft){
     // drafts: keep what's typed as a draft, a moment after each change
     const saveDraft=async()=>{ if(DR.done || !db || !me || viewingAs()) return; const G=document.getElementById("edform"); if(G!==F) return;
       sync(); const k=keep(), t0=(k.t||"").trim();
-      const d={uid:me, ...draftWhat, t:t0.slice(0,80), k, secs:secs.map(x=>({ing:!!x.ing, h:String(x.h||"").slice(0,200), items:String(x.items||"").slice(0,20000)})), pre:pre.slice(0,30), at:Date.now(), mode:sub?"review":r?(suggest?"change":"edit"):"new"};
+      const d={uid:me, ...draftWhat, t:t0.slice(0,80), k, secs:secs.map(x=>({ing:!!x.ing, h:String(x.h||"").slice(0,200), items:String(x.items||"").slice(0,20000)})), pre:pre.slice(0,30), at:Date.now(), mode:sub?"review":r?(suggest?"change":"edit"):"new", ...(feat("savesafe")&&baseSaved?{base:baseSaved}:{})};
       if(!DR.id) DR.id="d-"+newId();
       try{ await db.collection("drafts").doc(DR.id).set(d); DRAFTS[DR.id]=d; const ds=document.getElementById("ed-dsaved"); if(ds) ds.textContent="✓ Draft saved "+new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}); }catch(e){} };
     if(feat("drafts")){ const later=()=>{ clearTimeout(DR.timer); DR.timer=setTimeout(saveDraft, 1200); }; F.addEventListener("input", later); F.addEventListener("change", later);
@@ -6153,6 +6182,19 @@ function editor(r, cat, sub, draft){
       if(gl!==undefined){ rec.givers=gl; rec.giver=""; rec.creditUid=""; }
       if(feat("creditlink") && giverOf()!==undefined){ const gv=giverOf(), cu=gv ? await creditUidOf(gv) : ""; rec.giver=gv ? creditByText(gv) : ""; rec.creditUid=cu; }
       try{
+        if(feat("savesafe") && r && !suggest && !sub && !DR.force){
+          let cur=null; try{ const x=await db.collection("recipes").doc(r.id).get(); cur=x.exists?x.data():null; }catch(e){}
+          if(cur && (+cur.updated||0) > baseSaved){
+            clearTimeout(DR.timer); await saveDraft();
+            const last=(cur.history||[]).slice(-1)[0]||{}, who=last.by && last.by!==myName() ? last.by : "someone else";
+            const er=F.querySelector("#ed-err"); er.classList.add("info");
+            er.innerHTML=`<b>Not saved – ${esc(who)} changed this recipe while you were editing it</b> (${esc(fmtWhen(+cur.updated))}). Saving now would wipe out their changes. Your version is kept in <a class="link" href="#drafts">📝 My drafts</a>: open <a class="link" href="#${esc(r.id)}">the recipe</a> to see their changes, then open your draft and add yours.
+              <br><button type="button" class="btn sm" id="ed-force" style="margin-top:8px">Save mine anyway (replaces their changes)</button>`;
+            document.getElementById("ed-force").onclick=()=>{ DR.force=true; er.hidden=true; er.classList.remove("info"); F.requestSubmit(); };
+            er.hidden=false; er.scrollIntoView({block:"center", behavior:"smooth"}); toast("Someone else just changed this recipe");
+            btn.disabled=false; btn.textContent=isAdmin()?"Save changes":"Save changes"; return;
+          }
+        }
         if(!isAdmin() && r){   // an employee allowed to edit directly: only the recipe itself changes
           const d=toDoc(Object.assign({}, rec, {c:r.c, sec:r.sec||""}));
           // editsave: “who gave it” is only written when it really changed (writing it unchanged was refused, so Save failed)
@@ -7051,6 +7093,24 @@ function empCreditChange(r, rec){
 // backup: the owner downloads everything in the cookbook's database as one file, straight to his own device (nothing is
 // sent anywhere else). Sign-in locks and other people's private drafts aren't included; photos can be left out to keep it small.
 const BACKUP_COLS = ["recipes","submissions","photos","cards","users","names","meta","menus","plans","threads","activity","nutrition","requests","feedback","ratings","golive","guide","versions","shares","shareAccess","follows","notify","bells","quiet","codeholds","menuideas","scans","signinIssues","mine","resets"];
+// backupapp: the backup also saves in the Android app (through the app's own file saver) and on iPhone/iPad (Share → Save to
+// Files); the size is shown first, so a big file with photos isn't downloaded by surprise
+function backupReady(out, n, photos, st){
+  const name=`gittys-kitchen-backup-${new Date().toISOString().slice(0,10)}.json`, text=JSON.stringify(out), bytes=new TextEncoder().encode(text);
+  const mb=Math.round(bytes.length/1024/1024*10)/10, size = mb>=0.1 ? mb+" MB" : Math.max(1, Math.round(bytes.length/1024))+" KB";
+  const file = typeof File==="function" ? new File([bytes], name, {type:"application/json"}) : null;
+  const canShare = !appBuild && file && navigator.canShare && (()=>{ try{ return navigator.canShare({files:[file]}); }catch(e){ return false; } })() && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && "ontouchend" in document;
+  st.innerHTML=`Ready: ${n} items, <b>${size}</b>${photos?" with photos":""}. <button type="button" class="btn sm solid" id="bk-save">${canShare?"⬆ Share / Save to Files":"⬇ Save the file"} (${size})</button>`;
+  document.getElementById("bk-save").onclick=async()=>{
+    if(appBuild){
+      if(window.GKApp && GKApp.saveFile){ let bin=""; for(let i=0;i<bytes.length;i+=8192) bin+=String.fromCharCode.apply(null, bytes.subarray(i,i+8192));
+        return toast(GKApp.saveFile(name, btoa(bin), "application/json") ? "Saved to your Downloads folder" : "Couldn't save on this phone. Open the website in Chrome to download."); }
+      return toast("Update the app to download. Tap Check for updates in your menu.");
+    }
+    if(canShare){ try{ await navigator.share({files:[file], title:"Gitty's Kitchen backup"}); return; }catch(e){ if(e && e.name==="AbortError") return; } }
+    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([bytes], {type:"application/json"})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000); toast("Backup downloaded");
+  };
+}
 function backupPage(){
   app.innerHTML=`<section class="wrap tools-page"><div class="section-head" style="margin-top:28px"><h2>💾 Full backup</h2><p>Download everything in the cookbook as one file onto this device</p></div>
     <div class="panel-a"><p>The file has every recipe (published, hidden and removed), recipes waiting in the inboxes, members and their settings, menus, team messages, activity and the app settings. It's saved only on this device – keep it somewhere safe, because it has your family's and members' details.</p>
@@ -7065,6 +7125,7 @@ function backupPage(){
       try{ const q=await db.collection(c).get(); out.collections[c]={}; q.docs.forEach(d=>{ let x=d.data(); if(c==="names" && x && x.lock){ x=Object.assign({}, x); delete x.lock; } out.collections[c][d.id]=x; }); }
       catch(e){ out.skipped.push(c); } }
     const n=Object.values(out.collections).reduce((a,v)=>a+Object.keys(v).length,0);
+    if(feat("backupapp")){ btn.disabled=false; return backupReady(out, n, photos, st); }
     const blob=new Blob([JSON.stringify(out)], {type:"application/json"}), a=document.createElement("a");
     a.href=URL.createObjectURL(blob); a.download=`gittys-kitchen-backup-${new Date().toISOString().slice(0,10)}.json`; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     st.textContent=`Done – ${n} items, ${Math.round(blob.size/1024/1024*10)/10} MB.`; btn.disabled=false; toast("Backup downloaded");
@@ -7102,7 +7163,7 @@ async function openDraft(id){
   if(!d){ app.innerHTML=`<section class="wrap"><div class="empty">This draft isn't here anymore. <a class="link" href="#drafts">My drafts</a></div></section>`; return; }
   const sb = d.subId ? subs.find(x=>x.id===d.subId) : null, r = !sb && d.rid ? RECIPES.find(x=>x.id===d.rid) : null;
   if(d.subId && !sb){ app.innerHTML=`<section class="wrap"><div class="empty">The recipe this draft was for isn't waiting in an inbox anymore. <a class="link" href="#drafts">My drafts</a></div></section>`; return; }
-  EDIT_RESUME = {id, k:d.k||{}, secs:d.secs||[], pre:d.pre||[]};
+  EDIT_RESUME = {id, k:d.k||{}, secs:d.secs||[], pre:d.pre||[], base:d.base||0};
   editor(r||null, d.cat||(d.k&&d.k.c)||"", sb||null, !r && !sb && d.rid ? {editOf:d.rid, s:[], t:"", c:(d.k&&d.k.c)||""} : undefined);
 }
 function minePage(){

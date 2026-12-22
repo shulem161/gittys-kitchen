@@ -158,6 +158,21 @@ service cloud.firestore {
       let d = /databases/$(database)/documents/meta/$(w);
       return exists(d) && uid in get(d).data.get('uids', []);
     }
+    // 5.46 securerules: tighter rules once the owner approves that update (meta/features.on.securerules)
+    function featOn(k) {
+      let f = /databases/$(database)/documents/meta/features;
+      return exists(f) && get(f).data.get('on', {}).get(k, false) != false;
+    }
+    // someone on the team: the owner, or an approved employee or admin
+    function teamUid(uid) {
+      let u = get(/databases/$(database)/documents/users/$(uid)).data;
+      return uid == ownerUid() || (u.get('status', '') == 'approved' && u.get('role', 'public') in ['employee', 'admin']);
+    }
+    // the only profile fields an admin (or the owner, on someone else's profile) changes
+    function adminFieldsOk() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['status', 'decided', 'role', 'perms', 'phone', 'linkOnly', 'upgradeAsk', 'moved', 'prefs', 'favs', 'opened', 'no']);
+    }
     // Admins may manage employees and public members, but never the owner or another admin.
     function canManage(uid) {
       return isOwner()
@@ -278,7 +293,7 @@ service cloud.firestore {
       allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
       allow create, update: if approvedMember() && request.resource.data.uid == request.auth.uid
         && (resource == null || resource.data.uid == request.auth.uid)
-        && request.resource.data.keys().hasOnly(['uid', 'rid', 'subId', 'cat', 't', 'k', 'secs', 'pre', 'at', 'mode'])
+        && request.resource.data.keys().hasOnly(['uid', 'rid', 'subId', 'cat', 't', 'k', 'secs', 'pre', 'at', 'mode', 'base'])
         && request.resource.data.secs is list && request.resource.data.secs.size() <= 60
         && request.resource.data.t is string && request.resource.data.t.size() <= 80;
     }
@@ -406,7 +421,10 @@ service cloud.firestore {
       // Forgot password: a valid reset or recovery code moves the name to a new sign-in.
       allow update: if signedIn()
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'email', 'code'])
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'code', 'from'])
+        && request.resource.data.get('from', resource.data.uid) == resource.data.uid
+        // 5.46: a code works once – it is deleted in the same save that uses it
+        && (!featOn('securerules') || !existsAfter(/databases/$(database)/documents/resets/$(request.resource.data.code)))
         && request.resource.data.code is string
         && exists(/databases/$(database)/documents/resets/$(request.resource.data.code))
         && get(/databases/$(database)/documents/resets/$(request.resource.data.code)).data.key == key
@@ -429,10 +447,14 @@ service cloud.firestore {
               && request.resource.data.expires <= request.time.toMillis() + 3 * 86400000)
             || (signedIn() && request.resource.data.by == 'self' && code.size() >= 12
               && request.resource.data.uid == request.auth.uid
-              && request.resource.data.expires == null));
+              // no end date (older codes), or at most a year (5.46)
+              && (request.resource.data.expires == null
+                  || (request.resource.data.expires is int && request.resource.data.expires <= request.time.toMillis() + 366 * 86400000))));
       allow delete: if isAdmin()
         || (signedIn() && (resource.data.uid == request.auth.uid
-            || get(/databases/$(database)/documents/names/$(resource.data.key)).data.uid == request.auth.uid));
+            || get(/databases/$(database)/documents/names/$(resource.data.key)).data.uid == request.auth.uid
+            // 5.46: used up in the same save that moves the name to the new sign-in
+            || getAfter(/databases/$(database)/documents/names/$(resource.data.key)).data.uid == request.auth.uid));
     }
 
     // Recipes: employees and admins read all; public members only recipes marked pub == true.
@@ -693,7 +715,8 @@ service cloud.firestore {
       return exists(f) && get(f).data.get('on', {}).get('alertsafe', false) == true;
     }
     match /bells/{uid} {
-      allow get: if approvedMember();
+      // 5.46: only your own, or a team member's (customers ring the team's doorbell – never another customer's)
+      allow get: if approvedMember() && (request.auth.uid == uid || !featOn('securerules') || teamUid(uid));
       allow create, update: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['topic', 'quiet'])
         && request.resource.data.topic is string
@@ -717,7 +740,8 @@ service cloud.firestore {
     }
     // 5.20 quiet: a person's quiet times – read by whoever sends them a phone notice
     match /quiet/{uid} {
-      allow get: if signedIn();
+      // 5.46: your own, the team's (they send to anyone), or a team member's (customers ring the team)
+      allow get: if signedIn() && (request.auth.uid == uid || !featOn('securerules') || isTeam() || teamUid(uid));
       allow write: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['shabbos', 'night', 'from', 'to'])
         && request.resource.data.shabbos is bool && request.resource.data.night is bool
@@ -800,8 +824,9 @@ service cloud.firestore {
              && get(/databases/$(database)/documents/users/$(request.resource.data.from)).data.status == request.resource.data.status));
       // The owner can change anyone. Admins can change employees and public members, but can't make admins.
       allow update: if (!('no' in resource.data) || request.resource.data.get('no', 0) == resource.data.no)
-        && (isOwner()
+        && ((isOwner() && (uid == request.auth.uid || !featOn('securerules') || adminFieldsOk()))
         || (isAdmin() && canManage(uid) && request.resource.data.get('role', 'public') in ['public', 'employee']
+            && (!featOn('securerules') || adminFieldsOk())
             // "from" is how a password reset hands over a profile (and the owner's place): admins never set it
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['from']))
         // employees allowed to approve people who ask to join: approve (as a customer) or deny, nothing else

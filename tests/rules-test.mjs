@@ -1,7 +1,7 @@
 // Checks firestore.rules in the Firestore emulator (no live data is touched).
 // Run: npx firebase emulators:exec --only firestore --project demo-gk "node tests/rules-test.mjs"
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, query, collection, where } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, query, collection, where, writeBatch } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 
 process.on('unhandledRejection', e => { console.log('::warning::CRASH ' + String(e && e.message || e).split('\n').slice(0, 3).join(' | ').slice(0, 400)); process.exit(1); });
@@ -768,6 +768,38 @@ await check("others can't read it", assertFails(getDoc(doc(EMP, 'drafts', 'd1'))
 await check("others can't take it over", assertFails(setDoc(doc(EMP, 'drafts', 'd1'), { ...DRF, uid: 'emp' })));
 await check("others can't delete it", assertFails(deleteDoc(doc(EMP, 'drafts', 'd1'))));
 await check('…but its owner can', assertSucceeds(deleteDoc(doc(PUB, 'drafts', 'd1'))));
+
+// 5.46 securerules
+await env.withSecurityRulesDisabled(async c => {
+  const d = c.firestore();
+  await setDoc(doc(d, 'users', 'pub2'), { name: 'Pub Two', status: 'approved', role: 'public', created: 1, favs: [] });
+  await setDoc(doc(d, 'bells', 'pub2'), { topic: 'gk-bell-0123456789abcdef' }); await setDoc(doc(d, 'bells', 'emp'), { topic: 'gk-bell-fedcba9876543210' });
+  await setDoc(doc(d, 'quiet', 'pub2'), { shabbos: true, night: false, from: '23:00', to: '07:00' }); await setDoc(doc(d, 'quiet', 'emp'), { shabbos: true, night: false, from: '23:00', to: '07:00' });
+  await setDoc(doc(d, 'users', 'old1'), { name: 'Reset Me', status: 'approved', role: 'public', created: 1, favs: [] });
+  await setDoc(doc(d, 'names', 'reset me'), { uid: 'old1', email: 'r@x' });
+  await setDoc(doc(d, 'resets', 'ABCDEFGHJKMN'), { key: 'reset me', uid: 'old1', by: 'self', created: 1, expires: null });
+});
+await check('before 5.46: a customer may still read another customer\'s doorbell', assertSucceeds(getDoc(doc(PUB, 'bells', 'pub2'))));
+const F546 = (await (async () => { let on = {}; await env.withSecurityRulesDisabled(async c => { on = ((await getDoc(doc(c.firestore(), 'meta', 'features'))).data() || {}).on || {}; }); return on; })());
+await check('the owner approves 5.46', assertSucceeds(setDoc(doc(OWN, 'meta', 'features'), { on: { ...F546, securerules: true }, by: 'Owner', at: 3 })));
+await check("then a customer can't read another customer's doorbell", assertFails(getDoc(doc(PUB, 'bells', 'pub2'))));
+await check("…but can still ring the team's doorbell", assertSucceeds(getDoc(doc(PUB, 'bells', 'emp'))));
+await check("…and read their own", assertSucceeds(getDoc(doc(as('pub2'), 'bells', 'pub2'))));
+await check("a customer can't read another customer's quiet times", assertFails(getDoc(doc(PUB, 'quiet', 'pub2'))));
+await check("…but can read the team's (to send quietly)", assertSucceeds(getDoc(doc(PUB, 'quiet', 'emp'))));
+await check("…and the team can read anyone's", assertSucceeds(getDoc(doc(EMP, 'quiet', 'pub2'))));
+await check('an admin can still change an employee\'s permissions', assertSucceeds(updateDoc(doc(ADM, 'users', 'emp'), { perms: { inbox: true } })));
+await check("…but not their email", assertFails(updateDoc(doc(ADM, 'users', 'emp'), { email: 'evil@x' })));
+await check("…nor their name", assertFails(updateDoc(doc(ADM, 'users', 'emp'), { name: 'Someone Else' })));
+await check("the owner can't change another person's email either", assertFails(updateDoc(doc(OWN, 'users', 'emp'), { email: 'evil@x' })));
+await check('…but can change their role', assertSucceeds(updateDoc(doc(OWN, 'users', 'pub2'), { role: 'public', status: 'approved' })));
+const NEW1 = as('new1'), NEW2 = as('new2');
+await check("a recovery code can't be used without being used up", assertFails(setDoc(doc(NEW1, 'names', 'reset me'), { uid: 'new1', email: 'n1@x', code: 'ABCDEFGHJKMN', from: 'old1' })));
+await check('…used up in the same save, it works', assertSucceeds((async () => { const b = writeBatch(NEW1); b.set(doc(NEW1, 'names', 'reset me'), { uid: 'new1', email: 'n1@x', code: 'ABCDEFGHJKMN', from: 'old1' }); b.delete(doc(NEW1, 'resets', 'ABCDEFGHJKMN')); await b.commit(); })()));
+await check("…and can never be used again", assertFails((async () => { const b = writeBatch(NEW2); b.set(doc(NEW2, 'names', 'reset me'), { uid: 'new2', email: 'n2@x', code: 'ABCDEFGHJKMN', from: 'old1' }); b.delete(doc(NEW2, 'resets', 'ABCDEFGHJKMN')); await b.commit(); })()));
+await check("…and the new sign-in can still read the old profile to copy it", assertSucceeds(getDoc(doc(NEW1, 'users', 'old1'))));
+await check('a member can make a recovery code that lasts a year', assertSucceeds(setDoc(doc(NEW1, 'resets', 'QRSTUVWXYZ23'), { key: 'reset me', uid: 'new1', by: 'self', created: 1, expires: Date.now() + 365 * 86400000 })));
+await check('…but not one that lasts longer', assertFails(setDoc(doc(NEW1, 'resets', 'QRSTUVWXYZ24'), { key: 'reset me', uid: 'new1', by: 'self', created: 1, expires: Date.now() + 400 * 86400000 })));
 
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);

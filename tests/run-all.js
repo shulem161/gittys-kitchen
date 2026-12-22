@@ -944,10 +944,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*129 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 129));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*133 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 133));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 129, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 133, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -958,7 +958,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /128/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /132/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1727,11 +1727,30 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const veg = await A.evaluate(() => { MENU_DIET = {k: 'vegetarian'}; const m = localMenu('', ['Main dish', 'Soup', 'Dessert'], []); MENU_DIET = null; return m.courses.map(c => RECIPES.find(x => x.id === c.recipeId)).filter(Boolean).every(x => kindOf(x) !== 'meat' && kindOf(x) !== 'fish'); });
       await A.evaluate(() => { askReader = window.__ar2; store('gk-diet', {}); });
       ok('Menu ideas can be made for a diet, and the saved menu shows its diet', r.prompt && /Keto/.test(r.line) && saved && listed && veg, {r, saved, listed, veg}); }
+    // msgsafe: two messages sent at the same moment are both kept
+    { const r = await A.evaluate(async () => { const id = 'race' + Date.now(); await db.collection('threads').doc(id).set({by: me, members: [me], names: {}, msgs: [{by: me, name: 'x', text: 'first', at: 1}], updated: 1, lastBy: me, readAt: {}, done: false});
+        const t1 = {id, msgs: [{by: me, name: 'x', text: 'first', at: 1}], members: [me]}, t2 = {id, msgs: [{by: me, name: 'x', text: 'first', at: 1}], members: [me]};   // two people, both with the old copy
+        await replyThread(t1, 'from one'); await replyThread(t2, 'from two');
+        const d = (await db.collection('threads').doc(id).get()).data(); return d.msgs.map(m => m.text); });
+      ok('two team messages sent at the same moment are both kept', r.join('|') === 'first|from one|from two', r); }
+    // savesafe: a save that would wipe out someone else's newer save stops and keeps a draft
+    { await A.goto(F + '#edit-r-boston-cream-pie'); await A.waitForTimeout(700);
+      await A.evaluate(async () => { await db.collection('recipes').doc('r-boston-cream-pie').update({updated: Date.now() + 60000, n: 'changed by someone else'}); });
+      await A.fill('#ed-n', 'my own note'); await A.click('#edform .primary'); await A.waitForTimeout(1200);
+      const r = await A.evaluate(async () => ({msg: (document.querySelector('#ed-err') || {}).textContent || '', n: (await db.collection('recipes').doc('r-boston-cream-pie').get()).data().n, force: !!document.getElementById('ed-force')}));
+      await A.click('#ed-force'); await A.waitForTimeout(1200);
+      const after = await A.evaluate(async () => (await db.collection('recipes').doc('r-boston-cream-pie').get()).data().n);
+      await A.evaluate(async () => { for (const d of (await db.collection('drafts').where('uid', '==', me).get()).docs) await db.collection('drafts').doc(d.id).delete(); await db.collection('recipes').doc('r-boston-cream-pie').update({n: ''}); });
+      ok("a save that would wipe out someone else's newer changes stops (and can still be forced)", /changed this recipe while you were editing/.test(r.msg) && r.n === 'changed by someone else' && r.force && after === 'my own note', {r, after}); }
+    // securerules: a recovery code is used up in the same save, and lasts a year
+    { const r = await A.evaluate(() => { const was = profile.rc; return {src: String(recoverAccount), mk: String(makeRecoveryCode)}; });
+      ok('recovery codes are used up in the same save and last a year', /b\.delete\(db\.collection\("resets"\)\.doc\(code\)\)/.test(r.src) && /from:R\.uid/.test(r.src) && /365\*86400000/.test(r.mk), {}); }
     // backup: the owner downloads everything as one file
     { await A.goto(F + '#backup'); await A.waitForTimeout(500);
-      const [dl] = await Promise.all([A.waitForEvent('download', {timeout: 20000}), A.click('#bk-go')]);
+      await A.click('#bk-go'); await A.waitForSelector('#bk-save', {timeout: 20000}); const sizeShown = /MB|KB/.test(await A.locator('#bk-st').innerText());
+      const [dl] = await Promise.all([A.waitForEvent('download', {timeout: 20000}), A.click('#bk-save')]);
       const j = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
-      ok('a full backup downloads every recipe and setting as one file', /gittys-kitchen-backup-/.test(dl.suggestedFilename()) && Object.keys(j.collections.recipes || {}).length > 3 && !!j.collections.meta && !Object.values(j.collections.names || {}).some(x => x && x.lock), {name: dl.suggestedFilename(), recipes: Object.keys(j.collections.recipes || {}).length, skipped: j.skipped}); }
+      ok('a full backup shows its size first, then downloads every recipe and setting as one file', sizeShown && /gittys-kitchen-backup-/.test(dl.suggestedFilename()) && Object.keys(j.collections.recipes || {}).length > 3 && !!j.collections.meta && !Object.values(j.collections.names || {}).some(x => x && x.lock), {name: dl.suggestedFilename(), recipes: Object.keys(j.collections.recipes || {}).length, skipped: j.skipped}); }
     // spellfix: only a spelling fix keeps a recipe where it is
     { const r = await A.evaluate(() => { const base = {t: 'Chocolate Cake', n: 'Bake well', s: [[1, '', ['2 cups flour', '1 cup sugar']], [0, '', ['Mix the flour and sugar.']]], rv: 'release'};
         const w = (ch) => Object.assign(JSON.parse(JSON.stringify(base)), ch);
