@@ -10,7 +10,7 @@ const env = await initializeTestEnvironment({
   firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
 });
 let pass = 0, fail = 0;
-const check = async (name, p) => { try { await p; pass++; console.log('PASS', name); } catch (e) { fail++; console.log('FAIL', name, '→', e.message.split('\n')[0]); console.log('::warning::FAIL ' + name + ' → ' + e.message.split('\n')[0].slice(0, 200)); } };
+const check = async (name, p) => { try { await p; pass++; console.log('PASS', name); } catch (e) { fail++; console.log('FAIL', name, '→', String(e.message).replace(/\s+/g, ' ').slice(0, 600)); console.log('::warning::FAIL ' + name + ' → ' + e.message.split('\n')[0].slice(0, 200)); } };
 
 await env.withSecurityRulesDisabled(async c => {
   const d = c.firestore();
@@ -772,6 +772,9 @@ await check('…but its owner can', assertSucceeds(deleteDoc(doc(PUB, 'drafts', 
 // 5.46 securerules
 await env.withSecurityRulesDisabled(async c => {
   const d = c.firestore();
+  // 'emp' was removed earlier ('owner can remove an admin'): bring a team employee back for these checks
+  await setDoc(doc(d, 'users', 'emp'), { name: 'Emp', status: 'approved', role: 'employee', created: 1, favs: [] });
+  await setDoc(doc(d, 'names', 'emp'), { uid: 'emp', email: 'emp@x' });
   await setDoc(doc(d, 'users', 'pub2'), { name: 'Pub Two', status: 'approved', role: 'public', created: 1, favs: [] });
   await setDoc(doc(d, 'bells', 'pub2'), { topic: 'gk-bell-0123456789abcdef' }); await setDoc(doc(d, 'bells', 'emp'), { topic: 'gk-bell-fedcba9876543210' });
   await setDoc(doc(d, 'quiet', 'pub2'), { shabbos: true, night: false, from: '23:00', to: '07:00' }); await setDoc(doc(d, 'quiet', 'emp'), { shabbos: true, night: false, from: '23:00', to: '07:00' });
@@ -797,6 +800,7 @@ const NEW1 = as('new1'), NEW2 = as('new2');
 await check("a recovery code can't be used without being used up", assertFails(setDoc(doc(NEW1, 'names', 'reset me'), { uid: 'new1', email: 'n1@x', code: 'ABCDEFGHJKMN', from: 'old1' })));
 await check('…used up in the same save, it works', assertSucceeds((async () => { const b = writeBatch(NEW1); b.set(doc(NEW1, 'names', 'reset me'), { uid: 'new1', email: 'n1@x', code: 'ABCDEFGHJKMN', from: 'old1' }); b.delete(doc(NEW1, 'resets', 'ABCDEFGHJKMN')); await b.commit(); })()));
 await check("…and can never be used again", assertFails((async () => { const b = writeBatch(NEW2); b.set(doc(NEW2, 'names', 'reset me'), { uid: 'new2', email: 'n2@x', code: 'ABCDEFGHJKMN', from: 'old1' }); b.delete(doc(NEW2, 'resets', 'ABCDEFGHJKMN')); await b.commit(); })()));
+await check('…the name now belongs to the new sign-in', (async () => { const n = await getDoc(doc(NEW1, 'names', 'reset me')); if (n.data().uid !== 'new1') throw new Error('name is ' + JSON.stringify(n.data())); })());
 await check("…and the new sign-in can still read the old profile to copy it", assertSucceeds(getDoc(doc(NEW1, 'users', 'old1'))));
 await check('a member can make a recovery code that lasts a year', assertSucceeds(setDoc(doc(NEW1, 'resets', 'QRSTUVWXYZ23'), { key: 'reset me', uid: 'new1', by: 'self', created: 1, expires: Date.now() + 365 * 86400000 })));
 await check('…but not one that lasts longer', assertFails(setDoc(doc(NEW1, 'resets', 'QRSTUVWXYZ24'), { key: 'reset me', uid: 'new1', by: 'self', created: 1, expires: Date.now() + 400 * 86400000 })));

@@ -799,10 +799,13 @@ service cloud.firestore {
     // Member profiles. New members always start as "pending";
     // only the admin can approve, deny or remove them.
     match /users/{uid} {
-      allow get: if signedIn() && (request.auth.uid == uid || isAdmin()
-        || (extra('viewas') && resource.data.status == 'approved' && resource.data.get('role', 'public') == 'public')
-        // after a reset, the new sign-in may read the old profile to copy it
-        || get(/databases/$(database)/documents/names/$(resource.data.name.lower())).data.uid == request.auth.uid);
+      allow get: if signedIn() && (request.auth.uid == uid
+        // after a reset, the new sign-in may read the old profile to copy it. Checked before isAdmin()/extra():
+        // the new sign-in has no profile yet, so those look up a document that isn't there
+        || (exists(/databases/$(database)/documents/names/$(resource.data.get('name', '-').lower()))
+            && get(/databases/$(database)/documents/names/$(resource.data.get('name', '-').lower())).data.uid == request.auth.uid)
+        || isAdmin()
+        || (extra('viewas') && resource.data.status == 'approved' && resource.data.get('role', 'public') == 'public'));
       allow list: if isAdmin() || extra('members');
       allow create: if signedIn() && request.auth.uid == uid
         && get(/databases/$(database)/documents/names/$(request.resource.data.name.lower())).data.uid == request.auth.uid
