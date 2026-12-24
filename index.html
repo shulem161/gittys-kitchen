@@ -126,6 +126,7 @@ body.in-pane .updbar,body.in-pane .pvbar{display:none!important}
 .rl-link{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.rl-link input{flex:1;min-width:180px;font-size:13px;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px}
 .lockask{position:fixed;inset:0;z-index:300;background:rgba(20,28,40,.45);display:flex;align-items:center;justify-content:center;padding:16px}.lockask-card{background:var(--card,#fff);border-radius:16px;padding:20px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}.lockask-card h3{margin:0 0 6px}.lockask-acts{display:flex;gap:8px;margin-top:10px}
 .lockask-card{max-height:calc(100vh - 32px);overflow:auto}.la-tips{margin:2px 0 10px 18px;padding:0}.la-tips li{margin:2px 0}
+.rmcat-row{margin:-6px 0 14px}.rmcat-box{margin:0 0 16px}.rmcat-box h3{margin:0 0 8px}
 .upd-lvls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.upd-lvls .chip{border:1px solid var(--line,#ddd);background:transparent;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:inherit}.upd-lvls .chip.on{background:var(--accent,#2C5A9E);border-color:transparent;color:#fff}.lvl-pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:4px}.lvl-all{background:#E3F2E8;color:#1E6B3A}.lvl-team{background:#E6EEF9;color:#2C5A9E}.lvl-admin{background:#FBEFD9;color:#8A5A00}
 .rl-cancel{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 body.gk-ac .grecaptcha-badge{visibility:hidden}.recap-note{font-size:12px;margin:-4px 0 8px}
@@ -1507,11 +1508,11 @@ let PUB = {allow:{}, cats:{}};
 // Employees: each person has their own permissions (users/{uid}.perms). The everyday ones are on unless switched off;
 // the extras are off unless granted. Public members all share the Customer portal settings. Admins can do everything.
 const EXTRA_PERMS = [["editdirect","Edit recipes directly, without sending a request (not delete, move or make public)"],
-  ["del","Delete recipes (and the Duplicate recipes page)"],["moverec","Move recipes to another category, and OK move requests"],["pub","Make recipes public or team only, and OK go-public requests"],
+  ["del","Delete recipes (and the Duplicate recipes page)"],["moverec","Move recipes to another category, and OK move requests"],["rmcat","Remove categories (any recipes in them are moved to another category – never deleted)"],["mergecat","Combine two categories into one"],["pub","Make recipes public or team only, and OK go-public requests"],
   ["cards","See the photo of the original handwritten card of a scanned recipe"],["holidays","Choose which holidays a recipe shows before (“Coming up” on the home page)"],["kosher","The Not kosher inbox"],["members","Approve or deny people who ask to join"],["activity","See Activity: who added, changed or moved what"],["portal","Customer portal settings: what customers can see and do"],["proofread","Proofread recipes (the Need to proofread inbox)"],["review","Approve recipes and photos (the For approval inbox)"],["release","Release approved recipes, to the public or for the team only (the Ready to release inbox)"],["answer","Recipe requests: see them, answer them, and get a notice for new ones"],["inbox","Read and answer suggestions & comments"],["viewas","Log in as a customer, to see exactly what they see"],["ratings","Likes and dislikes: see them, and get a notice for each one"],["yoely","The Yoely inbox: put recipes in it and clear them (cleared, they go straight to For approval)"],["scanto","Choose the first inbox for a new recipe they scan or add: Need to proofread, Yoely or Not kosher"],["labels","Change recipes' labels: meal (and healthy snack or treat), dish type, dairy/meat/pareve and good for Pesach"]];
 const isExtra = k => EXTRA_PERMS.some(x=>x[0]===k);
 const EMP_EXTRA = ["del","moverec","pub","kosher","members","activity","portal"];
-const extraPerms = () => EXTRA_PERMS.filter(([k])=>(k!=="cards" || feat("cardphoto")) && (k!=="holidays" || feat("holidaypick")) && (k!=="editdirect" || feat("empedit")) && (k!=="scanto" || feat("scanto")) && (k!=="labels" || feat("labels")) && (!EMP_EXTRA.includes(k) || feat("empextra"))).map(([k,l,...x])=>[k, String(l).replace(/\bYoely\b/g, YO()), ...x]);   // the inbox's current name (Private)
+const extraPerms = () => EXTRA_PERMS.filter(([k])=>(k!=="cards" || feat("cardphoto")) && (k!=="holidays" || feat("holidaypick")) && (k!=="editdirect" || feat("empedit")) && (k!=="scanto" || feat("scanto")) && (k!=="labels" || feat("labels")) && ((k!=="rmcat" && k!=="mergecat") || feat("rmcat")) && (!EMP_EXTRA.includes(k) || feat("empextra"))).map(([k,l,...x])=>[k, String(l).replace(/\bYoely\b/g, YO()), ...x]);   // the inbox's current name (Private)
 // Employee settings (meta/employees) apply to every employee; a person's own Permissions override them.
 let EMP = {allow:{}};
 // huoff: like every other inbox, Grandma's Hungarian Recipes is off for everyone until it's given to them
@@ -1537,7 +1538,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.48";
+const WEB_VERSION = "5.50";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1638,6 +1639,8 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["catnodigits","5.50","2026-12-24","No numbers in category names","A new category name can't have numbers in it (like “01 Shakshuka” – usually a recipe name typed into the category box by mistake). Whoever tries gets a clear message saying so and what to type instead. Categories that already exist aren't changed.", false],
+  ["rmcat","5.49","2026-12-24","Remove or combine categories","Open a category and, under its name: “Remove this category…” – if it has recipes you choose where they go first (recipes are never deleted); an empty one, like a category made by mistake, goes in one tap, with Undo. “Combine with another category…” – all its recipes go into the category you choose and it's gone from the list. Admins can do both; in an employee's Permissions you can allow “Remove categories” and “Combine two categories into one”. Adding a category with the same name brings it back.", false],
   ["pwfixhere","5.48","2026-12-24","Fix a weak password right there","When the “Re-verify” box says your password is too short or too easy, it now says exactly what's wrong (for example “only 6 characters – it needs at least 8”) and lets you choose a new password right in that box, with tips. Then sign-in with your name or number turns on right away – no need to go to Account settings.", false],
   ["backupapp","5.47","2026-12-22","Full backup on phones","Full backup now works in the Android app (it saves to your Downloads folder) and on iPhone/iPad (Share → Save to Files), and it shows how big the file is before you save it. (From the weekly check-up.)", false],
   ["securerules","5.46","2026-12-22","Safer accounts and alerts","From the security check: customers can no longer look up another customer's alert settings; a reset or recovery code works only once (it's used up in the same step that uses it, so it can never be used again); new recovery codes last a year (make a new one any time – older codes still work); and admins can change only the profile fields they manage (status, role, permissions, phone and the like). Approving this also switches on the matching database rules.", false],
@@ -2809,6 +2812,9 @@ function category(c){
     ${!secs && list.length>1 ? sortBar("cat", SO_CAT, so) : ""}
     <div class="grid"${secs?" hidden":""}>${list.length && !secs ? sortList(list, so).map(card).join("") : `<div class="empty">No ${esc(c)} recipes yet.${offline?"":` <a class="link" href="#new-${slug(c).slice(2)}">Add the first one</a>`}</div>`}</div></section>`;
   const dc=document.getElementById("dl-cat"); if(dc) dc.onclick=()=>downloadBook([c], dc);
+  if(mayRmCat() || mayMergeCat()){ app.querySelector(".section-head").insertAdjacentHTML("afterend", `<div class="rmcat-row">${mayMergeCat()?`<button type="button" class="btn sm" id="mgcat-go">⇄ Combine with another category…</button> `:""}${mayRmCat()?`<button type="button" class="btn sm" id="rmcat-go">🗑 Remove this category…</button>`:""}</div>`);
+    const row=app.querySelector(".rmcat-row"), rb=document.getElementById("rmcat-go"), mb=document.getElementById("mgcat-go");
+    if(rb) rb.onclick=()=>rmCatBox(c, row); if(mb) mb.onclick=()=>rmCatBox(c, row, true); }
   const mw = myWaiting().filter(x=>x.c===c || (Array.isArray(x.also) && x.also.includes(c)));
   if(mw.length) app.querySelector("section.wrap").insertAdjacentHTML("beforeend", waitBlock(mw, "Your recipes, not published yet"));
   wireSort(()=>category(c));
@@ -4966,11 +4972,15 @@ function toastUndo(t, fn){
 function moveCatOptions(cur){ return [...new Set([...CATS, ...ORDER])].sort(byName).map(c=>`<option ${c===cur?"selected":""}>${esc(c)}</option>`).join(""); }
 function moveSecField(id, cat){ const secs=sectionsOf(RECIPES.filter(r=>isSpecial(cat) ? r.c===cat : isPesach(r.c)));
   return `<label class="mv-sec" ${isSpecial(cat)?"":"hidden"}>Section <input id="${id}" list="${id}-l" type="text" maxlength="40" placeholder="e.g. Kugel"><datalist id="${id}-l">${secs.map(s=>`<option value="${esc(s)}">`).join("")}</datalist></label>`; }
+// catnodigits: a new category name can't have numbers in it (item numbers are added by themselves; a name like
+// “01 Shakshuka” is usually a recipe typed into the category box by mistake)
+const catDigits = n => feat("catnodigits") && /\d/.test(String(n||""));
+const CATNUM_MSG = "A category name can't have numbers in it – type just the name, like “Salads”. (Item numbers are added by themselves.)";
 // multicat: a category added anywhere is saved at once (meta/codes "added"), so every category list has it
 function rememberCat(name){
-  name=String(name||"").trim(); if(!feat("multicat") || !name || !db || offline || CATS.includes(name)) return;
+  name=String(name||"").trim(); if(!feat("multicat") || !name || !db || offline || CATS.includes(name) || catDigits(name)) return;
   const map=JSON.parse(JSON.stringify(CODEMAP)); if(!isSpecial(name)) codeLetter(name, map);
-  map.added=[...new Set([...(map.added||[]), name])]; CODEMAP=map; store("gk-codemap", CODEMAP);
+  map.added=[...new Set([...(map.added||[]), name])]; if(map.removed) map.removed=map.removed.filter(x=>x!==name); CODEMAP=map; store("gk-codemap", CODEMAP);
   if(isAdmin()||may("review")||may("moverec")) db.collection("meta").doc("codes").set(map).catch(()=>{});
   setRecipes(RAW_RECIPES);
 }
@@ -4994,6 +5004,7 @@ function wireNewCat(sel){
     sel.after(box); const inp=box.querySelector("input"); inp.focus();
     box.querySelector('[data-nc="no"]').onclick=()=>box.remove();
     const add=()=>{ let n=inp.value.trim().replace(/\s+/g," ").replace(/[\/]/g,""); if(n.length<2){ toast("Type a name for the new category"); inp.focus(); return; }
+      if(catDigits(n) && ![...sel.options].some(o=>o.value.toLowerCase()===n.toLowerCase())){ toast(CATNUM_MSG); inp.focus(); return; }
       n=n[0].toUpperCase()+n.slice(1);
       const have=[...sel.options].find(o=>o.value!=="__new" && o.value.toLowerCase()===n.toLowerCase());
       if(!have) sel.insertBefore(new Option(n, n), sel.querySelector('option[value="__new"]'));
@@ -5001,6 +5012,50 @@ function wireNewCat(sel){
       toast(have ? `${sel.value} is already a category – it's chosen` : `New category “${n}” – it shows in the cookbook once a recipe is in it`); };
     box.querySelector('[data-nc="add"]').onclick=add; inp.onkeydown=ev=>{ if(ev.key==="Enter"){ ev.preventDefault(); add(); } };
   });
+}
+// rmcat: an admin can remove a category. Recipes are never deleted: any recipe in it is moved first to a category
+// the admin picks (with its history and a new item number, like Move recipes), and a recipe that's only also-listed
+// there just loses that extra listing. The category is then taken off the lists (meta/codes "removed"); adding it
+// again brings it back. Its item-number digits stay reserved (an item number belongs to one recipe for good).
+const mayRmCat = () => feat("rmcat") && (isAdmin() || may("rmcat")) && recipesOnline && !offline && db;
+const mayMergeCat = () => feat("rmcat") && (isAdmin() || may("mergecat")) && recipesOnline && !offline && db;
+function rmCatBox(c, host, merge){
+  const all=RAW_RECIPES.filter(r=>r.c===c || (Array.isArray(r.also) && r.also.includes(c))), main=all.filter(r=>r.c===c), extra=all.filter(r=>r.c!==c);
+  const opts=[...new Set([...CATS, ...ORDER])].filter(x=>x!==c).sort(byName);
+  if(merge){ host.innerHTML=`<form class="panel-a rmcat-box" id="rmcat-form"><h3>Combine “${esc(c)}” with another category</h3>
+      <p>All ${all.length} ${all.length===1?"recipe":"recipes"} in “${esc(c)}” go into the category you choose, and “${esc(c)}” is gone from the list. Nothing is deleted.</p>
+      <div class="field"><label for="rmcat-to">Combine into</label><select id="rmcat-to"><option value="">Choose a category…</option>${opts.map(o=>`<option>${esc(o)}</option>`).join("")}</select></div>
+      <p class="hint">Recipes that move get a new item number in that category, like any move (the old number still finds them).</p>
+      <p class="err" id="rmcat-err" role="alert" hidden></p>
+      <div class="ed-actions"><button class="primary" type="submit">Combine</button><button class="btn" type="button" id="rmcat-no">Cancel</button></div></form>`; }
+  else host.innerHTML=`<form class="panel-a rmcat-box" id="rmcat-form"><h3>Remove “${esc(c)}”?</h3>
+    ${main.length?`<p>It has <b>${main.length} ${main.length===1?"recipe":"recipes"}</b>. Recipes are never deleted – choose where ${main.length===1?"it goes":"they go"}:</p>
+      <div class="field"><label for="rmcat-to">Move ${main.length===1?"it":"them"} to</label><select id="rmcat-to"><option value="">Choose a category…</option>${opts.map(o=>`<option>${esc(o)}</option>`).join("")}</select></div>`
+      :`<p>It has no recipes, so nothing else changes.</p>`}
+    ${extra.length?`<p class="hint">${extra.length} other ${extra.length===1?"recipe is":"recipes are"} also listed here; ${extra.length===1?"it stays":"they stay"} in ${extra.length===1?"its":"their"} own category.</p>`:""}
+    <p class="hint">Changed your mind later? Add a category with the same name and it's back.</p>
+    <p class="err" id="rmcat-err" role="alert" hidden></p>
+    <div class="ed-actions"><button class="primary" type="submit">${main.length?`Move ${main.length} and remove`:"Remove category"}</button><button class="btn" type="button" id="rmcat-no">Cancel</button></div></form>`;
+  const F=host.querySelector("form"), err=host.querySelector("#rmcat-err"), fail=m=>{ err.textContent=m; err.hidden=false; };
+  host.querySelector("#rmcat-no").onclick=()=>route();
+  F.onsubmit=async e=>{ e.preventDefault(); err.hidden=true;
+    const to=main.length||merge ? host.querySelector("#rmcat-to").value : ""; if(main.length && !to) return fail("Choose where the recipes go first."); if(merge && !to) return fail("Choose the category to combine it into.");
+    const b=F.querySelector(".primary"); b.disabled=true; b.textContent="Working…";
+    try{
+      if(main.length) await moveRecipes(main.map(r=>r.id), to, "");
+      for(const r of extra){ const also=[...new Set(r.also.map(x=>x===c && merge ? to : x))].filter(x=>x!==c && x!==r.c); await db.collection("recipes").doc(r.id).update({also, updated:Date.now()}); r.also=also; }
+      const left=RAW_RECIPES.filter(r=>r.c===c || (Array.isArray(r.also) && r.also.includes(c)));
+      if(left.length){ b.disabled=false; b.textContent="Try again"; return fail(`${left.length} ${left.length===1?"recipe":"recipes"} couldn't be moved (${left.slice(0,3).map(r=>r.t).join(", ")}${left.length>3?"…":""}), so the category was kept. Nothing was deleted.`); }
+      const before=JSON.parse(JSON.stringify(CODEMAP)), map=JSON.parse(JSON.stringify(CODEMAP));
+      map.added=(map.added||[]).filter(x=>x!==c); map.removed=[...new Set([...(map.removed||[]), c])];
+      await db.collection("meta").doc("codes").set(map); CODEMAP=map; store("gk-codemap", CODEMAP); setRecipes(RAW_RECIPES);
+      location.hash="categories";
+      if(merge) location.hash=slug(to);
+      const msg=merge?`“${c}” combined into ${to}`:main.length?`“${c}” removed – ${main.length} ${main.length===1?"recipe":"recipes"} moved to ${to}`:`Category “${c}” removed`;
+      if(main.length || merge) toast(msg); else toastUndo(msg, async()=>{ await db.collection("meta").doc("codes").set(before); CODEMAP=before; store("gk-codemap", CODEMAP); setRecipes(RAW_RECIPES); route(); toast(`“${c}” is back`); });
+    }catch(x){ b.disabled=false; b.textContent="Try again"; fail("Couldn't finish – check your connection and try again. Nothing was deleted."); }
+  };
+  host.querySelector(main.length||merge?"#rmcat-to":".primary").focus();
 }
 // Add a category (menu, right after “Add a recipe”): it's in the cookbook straight away, empty, with its own item-number digits
 const mayAddCat = () => feat("addcat") && (isAdmin() || may("moverec")) && recipesOnline && !offline;
@@ -5013,13 +5068,14 @@ function newCatPage(){
   const F=document.getElementById("nc-form"), inp=document.getElementById("nc-name"), err=document.getElementById("nc-err"); inp.focus();
   F.onsubmit=async e=>{ e.preventDefault();
     let n=inp.value.trim().replace(/\s+/g," ").replace(/[\/]/g,""); if(n.length<2){ err.textContent="Type a name (at least 2 letters)."; err.hidden=false; return; }
+    if(catDigits(n)){ err.textContent=CATNUM_MSG; err.hidden=false; inp.focus(); return; }
     n=n[0].toUpperCase()+n.slice(1);
     const have=[...new Set([...CATS, ...ORDER])].find(c=>c.toLowerCase()===n.toLowerCase());
     if(have && CATS.includes(have)){ toast(`${have} is already a category`); location.hash=slug(have); return; }
     const btn=F.querySelector(".primary"); btn.disabled=true;
     const map=JSON.parse(JSON.stringify(CODEMAP)); const name=have||n;
     if(!isSpecial(name)) codeLetter(name, map);
-    map.added=[...new Set([...(map.added||[]), name])];
+    map.added=[...new Set([...(map.added||[]), name])]; if(map.removed) map.removed=map.removed.filter(x=>x!==name);
     try{ await db.collection("meta").doc("codes").set(map); CODEMAP=map; store("gk-codemap", CODEMAP); setRecipes(RAW_RECIPES); toast(`Category “${name}” added`); location.hash=slug(name); }
     catch(x){ btn.disabled=false; err.textContent="Couldn't save. Check your connection."; err.hidden=false; } };
 }
@@ -5729,6 +5785,8 @@ function setRecipes(list){
   NK = feat("nk") ? sortRecipes(list.filter(r=>r.rv==="kosher")) : [];
   RECIPES = sortRecipes(hide ? list.filter(r=>r.rv!=="kosher") : list);
   CATS = [...new Set([...ORDER.filter(c=>RECIPES.some(r=>r.c===c) || ALWAYS_SHOW.includes(c)), ...(feat("commercial")&&!isPublic()?["Commercial"]:[]), ...RECIPES.map(r=>r.c), ...RECIPES.flatMap(alsoOf), ...(feat("addcat")&&!isPublic()?(CODEMAP.added||[]).map(canonCat):[])])].sort(byName);
+  // rmcat: categories an admin removed are hidden – but never one that still has a recipe in it
+  if(feat("rmcat") && (CODEMAP.removed||[]).length) CATS = CATS.filter(c=>!CODEMAP.removed.includes(c) || RAW_RECIPES.some(r=>r.c===c || (Array.isArray(r.also) && r.also.includes(c))));
   // hideempty: customers only see categories that have a recipe they can see
   if(feat("hideempty") && isPublic()) CATS = CATS.filter(c=>RECIPES.some(r=>inCat(r,c)));
 }
@@ -5768,7 +5826,7 @@ function watchRecipes(){
     if(l!==siteLook){ siteLook=l; store("gk-sitelook", l); applyLook(); }
   }, ()=>{});
   if(!unsubCodes) unsubCodes = db.collection("meta").doc("codes").onSnapshot(s=>{
-    if(!s.exists) return; const d=s.data(); CODEMAP={cats:d.cats||{}, secs:d.secs||{}, ...(d.added?{added:d.added}:{})}; store("gk-codemap", CODEMAP);
+    if(!s.exists) return; const d=s.data(); CODEMAP={cats:d.cats||{}, secs:d.secs||{}, ...(d.added?{added:d.added}:{}), ...(d.removed?{removed:d.removed}:{})}; store("gk-codemap", CODEMAP);
     if(feat("addcat")) setRecipes(RAW_RECIPES);
     if(state==="approved" && !document.querySelector(".editor, .prof-head, .prof-page, .settings, #rqform, .tools-page, #td-new:focus, #mvbox, .imp-list, .newcat, .dlpick")) route();
   }, ()=>{});
@@ -5983,7 +6041,7 @@ function editor(r, cat, sub, draft){
     const alsoAdd=F.querySelector("#ed-also-add"); if(alsoAdd){ const ai=F.querySelector("#ed-also-new");
       const addIt=()=>{ let v=ai.value.trim().replace(/\s+/g," ").replace(/[\/]/g,""); if(v.length<2){ toast("Type a category name"); return; } v=v[0].toUpperCase()+v.slice(1);
         if(isSpecial(v)){ toast(`${v} stays separate from the year-round categories`); return; }
-        const known=CATS.find(x=>x.toLowerCase()===v.toLowerCase()); if(known) v=known; else rememberCat(v);
+        const known=CATS.find(x=>x.toLowerCase()===v.toLowerCase()); if(!known && catDigits(v)){ toast(CATNUM_MSG); return; } if(known) v=known; else rememberCat(v);
         const have=[...F.querySelectorAll("#ed-also input[type=checkbox]")].find(x=>x.value.toLowerCase()===v.toLowerCase());
         if(have){ have.checked=true; } else { const l=document.createElement("label"); l.className="also-c"; l.innerHTML=`<input type="checkbox" checked><span></span>`; l.querySelector("input").value=v; l.querySelector("span").textContent=v; ai.parentElement.before(l); }
         ai.value=""; toast(have?`${have.value} ticked`:`New category “${v}” added`); };
@@ -6157,6 +6215,7 @@ function editor(r, cat, sub, draft){
       let c = sel.value==="__new" ? cn.value.trim() : sel.value;
       if(!t) return fail("Enter the recipe name.");
       if(!c) return fail("Choose a category, or type a new category name.");
+      if(sel.value==="__new" && catDigits(c) && !CATS.some(x=>x.toLowerCase()===c.toLowerCase())) return fail(CATNUM_MSG);
       const also = feat("multicat") && F.querySelector("#ed-also") ? (alsoHidden(c) ? [] : [...new Set([...F.querySelectorAll("#ed-also input[type=checkbox]:checked")].map(x=>x.value))].filter(x=>x && x!==c && !isSpecial(x)).slice(0,12)) : undefined;
       rememberCat(c); (also||[]).forEach(rememberCat);   // a new category is in the whole system at once, even while the recipe waits in an inbox
       const s = secs.map(x=>[x.ing?1:0, x.h.trim(), x.items.split("\n").map(l=>l.trim()).filter(Boolean)]).filter(x=>x[2].length);

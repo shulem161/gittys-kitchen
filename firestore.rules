@@ -348,7 +348,7 @@ service cloud.firestore {
     }
     match /meta/codes {
       allow get: if signedIn();
-      allow write: if isAdmin() || extra('review') || extra('moverec');
+      allow write: if isAdmin() || extra('review') || extra('moverec') || extra('rmcat') || extra('mergecat');
     }
 
     // Who the owner is and the name shown for them. Only the owner can change it, and only to themselves.
@@ -495,6 +495,8 @@ service cloud.firestore {
         || (resource != null && resource.data.get('deleted', false) == true && request.resource.data.get('deleted', true) == false
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'restoredAt', 'restoredBy', 'updated', 'code', 'oldCodes']) && extra('del'))
         || (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['c', 'sec', 'code', 'oldCodes', 'history', 'updated']) && extra('moverec'))
+        // Employees allowed to remove or combine categories move that category's recipes, or take it off a recipe's extra categories
+        || (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['c', 'sec', 'code', 'oldCodes', 'history', 'updated', 'also']) && (extra('rmcat') || extra('mergecat')))
         || (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pub', 'updated']) && extra('pub'))
         // Employees allowed to change labels: meal, dish type, dairy/meat/pareve, good for Pesach
         || (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meals', 'dish', 'kind', 'pesach', 'snackKind', 'updated']) && extra('labels'))

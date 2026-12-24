@@ -944,10 +944,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*134 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 134));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*136 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 136));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 134, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 136, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -958,7 +958,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /133/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /135/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -2013,6 +2013,38 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       await A.goto(F + '#newcat'); await A.waitForTimeout(300); await A.fill('#nc-name', 'salads'); await A.click('#nc-form .primary'); await A.waitForTimeout(700);
       const added = await A.evaluate(() => CATS.includes('Salads') && !!CODEMAP.cats.Salads && location.hash === '#' + slug('Salads'));
       ok('“Add a category” comes right after “Add a recipe” in the menu, and the new category is in the cookbook straight away', i >= 0 && /^Add a category/.test(menu[i + 1] || '') && added, [menu.slice(Math.max(0, i - 1), i + 3), added]); }
+    // rmcat: an admin removes an empty category in one tap (and can add it back); a category with recipes asks where they go first
+    { await A.goto(F + '#' + await A.evaluate(() => slug('Salads'))); await A.waitForTimeout(400);
+      const can = await A.evaluate(() => mayRmCat());
+      await A.click('#rmcat-go'); await A.waitForTimeout(200); await A.click('#rmcat-form .primary'); await A.waitForTimeout(900);
+      const gone = await A.evaluate(() => ({cats: CATS.includes('Salads'), removed: (CODEMAP.removed || []).includes('Salads'), hash: location.hash}));
+      await A.goto(F + '#newcat'); await A.waitForTimeout(300); await A.fill('#nc-name', 'Salads'); await A.click('#nc-form .primary'); await A.waitForTimeout(700);
+      const back = await A.evaluate(() => CATS.includes('Salads') && !(CODEMAP.removed || []).includes('Salads'));
+      ok('an admin can remove an empty category, and adding it again brings it back', can && !gone.cats && gone.removed && gone.hash === '#categories' && back, {can, gone, back});
+      const orig = await A.evaluate(async () => { const r = RECIPES.find(x => x.id === 'r-boston-cream-pie'); const o = {c: r.c, sec: r.sec || '', code: r.code || '', oldCodes: r.oldCodes || [], history: r.history || []};
+        rememberCat('Temp Cat'); await new Promise(z => setTimeout(z, 300)); await moveRecipes(['r-boston-cream-pie'], 'Temp Cat', ''); setRecipes(RAW_RECIPES); return o; });
+      await A.goto(F + '#' + await A.evaluate(() => slug('Temp Cat'))); await A.waitForTimeout(500);
+      await A.click('#rmcat-go'); await A.waitForTimeout(200);
+      await A.click('#rmcat-form .primary'); await A.waitForTimeout(300);
+      const asked = /Choose where the recipes go/.test(await A.locator('#rmcat-err').innerText()) && await A.evaluate(() => CATS.includes('Temp Cat'));
+      await A.selectOption('#rmcat-to', orig.c); await A.click('#rmcat-form .primary'); await A.waitForTimeout(1200);
+      const after = await A.evaluate(async () => ({c: (await db.collection('recipes').doc('r-boston-cream-pie').get()).data().c, cat: CATS.includes('Temp Cat')}));
+      await A.evaluate(async o => { await db.collection('recipes').doc('r-boston-cream-pie').update(o); const r = RECIPES.find(x => x.id === 'r-boston-cream-pie'); Object.assign(r, o); }, orig); await A.waitForTimeout(400);
+      ok('removing a category with recipes asks where they go first, moves them there, and deletes nothing', asked && after.c === orig.c && !after.cat, {asked, after, was: orig.c}); }
+    // rmcat: combine one category into another; catnodigits: no numbers in a new category name
+    { const orig = await A.evaluate(async () => { const r = RECIPES.find(x => x.id === 'r-boston-cream-pie'); const o = {c: r.c, sec: r.sec || '', code: r.code || '', oldCodes: r.oldCodes || [], history: r.history || []};
+        rememberCat('Mix Cat'); await new Promise(z => setTimeout(z, 300)); await moveRecipes(['r-boston-cream-pie'], 'Mix Cat', ''); setRecipes(RAW_RECIPES); return o; });
+      await A.goto(F + '#' + await A.evaluate(() => slug('Mix Cat'))); await A.waitForTimeout(500);
+      await A.click('#mgcat-go'); await A.waitForTimeout(200);
+      await A.selectOption('#rmcat-to', orig.c); await A.click('#rmcat-form .primary'); await A.waitForTimeout(1200);
+      const after = await A.evaluate(async () => ({c: (await db.collection('recipes').doc('r-boston-cream-pie').get()).data().c, cat: CATS.includes('Mix Cat'), hash: location.hash, want: '#' + slug(RECIPES.find(x => x.id === 'r-boston-cream-pie').c)}));
+      await A.evaluate(async o => { await db.collection('recipes').doc('r-boston-cream-pie').update(o); Object.assign(RECIPES.find(x => x.id === 'r-boston-cream-pie'), o); }, orig); await A.waitForTimeout(400);
+      ok('an admin can combine a category into another: its recipes go there and it is gone from the list', after.c === orig.c && !after.cat && after.hash === after.want, after);
+      await A.goto(F + '#newcat'); await A.waitForTimeout(300); await A.fill('#nc-name', '01 Shakshuka'); await A.click('#nc-form .primary'); await A.waitForTimeout(500);
+      const d = await A.evaluate(() => ({msg: document.getElementById('nc-err').textContent, cat: CATS.includes('01 Shakshuka'), saved: (CODEMAP.added || []).includes('01 Shakshuka')}));
+      const perms = await A.evaluate(() => extraPerms().map(x => x[0]));
+      ok("a new category name can't have numbers, and says why", /can't have numbers/.test(d.msg) && !d.cat && !d.saved, d);
+      ok('employees can be allowed to remove and to combine categories', perms.includes('rmcat') && perms.includes('mergecat'), perms); }
     // “Fix it” on the recipe page too, only for people who can edit the recipe
     { await A.evaluate(async () => { await db.collection('recipes').doc('r-challah').update({rv: 'proof', rvNote: 'Say the pan size', rvNoteBy: 'Tester'}); }); await A.waitForTimeout(600);
       await A.goto(F + '#r-challah'); await A.waitForTimeout(500);

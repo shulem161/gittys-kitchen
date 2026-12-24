@@ -805,6 +805,21 @@ await check("…and the new sign-in can still read the old profile to copy it", 
 await check('a member can make a recovery code that lasts a year', assertSucceeds(setDoc(doc(NEW1, 'resets', 'QRSTUVWXYZ23'), { key: 'reset me', uid: 'new1', by: 'self', created: 1, expires: Date.now() + 365 * 86400000 })));
 await check('…but not one that lasts longer', assertFails(setDoc(doc(NEW1, 'resets', 'QRSTUVWXYZ24'), { key: 'reset me', uid: 'new1', by: 'self', created: 1, expires: Date.now() + 400 * 86400000 })));
 
+// 5.49 rmcat: employees allowed to remove or combine categories
+await env.withSecurityRulesDisabled(async c => {
+  const d = c.firestore();
+  await setDoc(doc(d, 'users', 'rmc'), { name: 'Rm Cat', status: 'approved', role: 'employee', created: 1, favs: [], perms: { rmcat: true } });
+  await setDoc(doc(d, 'users', 'mgc'), { name: 'Mg Cat', status: 'approved', role: 'employee', created: 1, favs: [], perms: { mergecat: true } });
+  await setDoc(doc(d, 'users', 'nocat'), { name: 'No Cat', status: 'approved', role: 'employee', created: 1, favs: [], perms: {} });
+  await setDoc(doc(d, 'recipes', 'rc1'), { t: 'Cat test', c: 'Oops', also: ['Oops2'], code: '9901', updated: 1, history: [] });
+});
+await check('an employee allowed to remove categories can move its recipes', assertSucceeds(updateDoc(doc(as('rmc'), 'recipes', 'rc1'), { c: 'Cakes', code: '9902', oldCodes: [], history: [], updated: 2 })));
+await check('…and take it off a recipe\'s extra categories', assertSucceeds(updateDoc(doc(as('rmc'), 'recipes', 'rc1'), { also: [], updated: 3 })));
+await check('…and save the category list', assertSucceeds(setDoc(doc(as('rmc'), 'meta', 'codes'), { cats: {}, secs: {}, removed: ['Oops'] })));
+await check('…but not change anything else on a recipe', assertFails(updateDoc(doc(as('rmc'), 'recipes', 'rc1'), { t: 'Renamed', updated: 4 })));
+await check('an employee allowed to combine categories can move recipes too', assertSucceeds(updateDoc(doc(as('mgc'), 'recipes', 'rc1'), { c: 'Oops', also: ['Cakes'], updated: 5 })));
+await check("an employee without either can't change a recipe's extra categories", assertFails(updateDoc(doc(as('nocat'), 'recipes', 'rc1'), { also: [], updated: 6 })));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
