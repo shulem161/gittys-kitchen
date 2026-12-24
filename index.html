@@ -125,6 +125,7 @@ body.in-pane .updbar,body.in-pane .pvbar{display:none!important}
 .g-ask{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;font-size:14px;font-weight:600}
 .rl-link{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.rl-link input{flex:1;min-width:180px;font-size:13px;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px}
 .lockask{position:fixed;inset:0;z-index:300;background:rgba(20,28,40,.45);display:flex;align-items:center;justify-content:center;padding:16px}.lockask-card{background:var(--card,#fff);border-radius:16px;padding:20px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}.lockask-card h3{margin:0 0 6px}.lockask-acts{display:flex;gap:8px;margin-top:10px}
+.lockask-card{max-height:calc(100vh - 32px);overflow:auto}.la-tips{margin:2px 0 10px 18px;padding:0}.la-tips li{margin:2px 0}
 .upd-lvls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.upd-lvls .chip{border:1px solid var(--line,#ddd);background:transparent;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:inherit}.upd-lvls .chip.on{background:var(--accent,#2C5A9E);border-color:transparent;color:#fff}.lvl-pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:4px}.lvl-all{background:#E3F2E8;color:#1E6B3A}.lvl-team{background:#E6EEF9;color:#2C5A9E}.lvl-admin{background:#FBEFD9;color:#8A5A00}
 .rl-cancel{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 body.gk-ac .grecaptcha-badge{visibility:hidden}.recap-note{font-size:12px;margin:-4px 0 8px}
@@ -1536,7 +1537,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.47";
+const WEB_VERSION = "5.48";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1637,6 +1638,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["pwfixhere","5.48","2026-12-24","Fix a weak password right there","When the “Re-verify” box says your password is too short or too easy, it now says exactly what's wrong (for example “only 6 characters – it needs at least 8”) and lets you choose a new password right in that box, with tips. Then sign-in with your name or number turns on right away – no need to go to Account settings.", false],
   ["backupapp","5.47","2026-12-22","Full backup on phones","Full backup now works in the Android app (it saves to your Downloads folder) and on iPhone/iPad (Share → Save to Files), and it shows how big the file is before you save it. (From the weekly check-up.)", false],
   ["securerules","5.46","2026-12-22","Safer accounts and alerts","From the security check: customers can no longer look up another customer's alert settings; a reset or recovery code works only once (it's used up in the same step that uses it, so it can never be used again); new recovery codes last a year (make a new one any time – older codes still work); and admins can change only the profile fields they manage (status, role, permissions, phone and the like). Approving this also switches on the matching database rules.", false],
   ["savesafe","5.45","2026-12-22","No overwriting someone else's changes","If someone else saves a recipe while you're editing it, Save now stops instead of silently wiping out their changes: your version is kept in My drafts, and you can look at their changes first or tap “Save mine anyway”.", false],
@@ -2099,9 +2101,42 @@ async function askLockPw(){
     b.disabled=true; b.textContent="Checking…";
     try{ await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw)); }
     catch(x){ b.disabled=false; b.textContent="Turn on"; err.textContent=/wrong-password|invalid-credential|invalid-login/.test((x&&x.code)||"") ? "That password isn't right." : errText(x); err.hidden=false; return; }
+    if(feat("lockhard") && pwProblem(pw, profile.name) && feat("pwfixhere")) return lockFixPw(box, u, pw, how);
     if(feat("lockhard") && pwProblem(pw, profile.name)){ b.disabled=false; b.textContent="Turn on"; err.textContent="Your password is right, but too short or too easy to guess for this. Change it first in Account settings (8+ characters), then this turns on by itself."; err.hidden=false; return; }
     b.textContent="Saving…"; await writeLocks(pw); close(); toast("Done – you can sign in with "+how.replace(/<[^>]*>/g,"")); };
   setTimeout(()=>{ const i=box.querySelector("#la-pw"); if(i) i.focus(); }, 50);
+}
+// pwfixhere: the password is right but too weak for name / number sign-in – say exactly what's wrong and let them
+// choose a new one right in this box (then it turns on by itself), instead of sending them to Account settings
+function lockFixPw(box, u, oldpw, how){
+  const why = oldpw.length<8 ? `Your password has only ${oldpw.length} character${oldpw.length===1?"":"s"}. It needs at least 8.`
+                             : "Your password is right, but it's too easy for someone to guess.";
+  box.querySelector(".lockask-card").outerHTML=`<form class="lockask-card" novalidate><h3 id="la-h">🔑 Choose a stronger password</h3>
+    <p class="err" id="la-why" role="alert">${esc(why)}</p>
+    <p class="hint"><b>How to fix it:</b> choose a new password here, and sign-in with ${how} turns on right away.</p>
+    <ul class="hint la-tips"><li>At least 8 characters</li><li>A few words together are easy to remember, like <i>blue kitchen spoon</i></li><li>Not your name, and not 12345678 or password</li></ul>
+    <div class="field"><label for="la-np">New password</label><input id="la-np" type="password" autocomplete="new-password"></div>
+    <div class="field"><label for="la-np2">Type it again</label><input id="la-np2" type="password" autocomplete="new-password"></div>
+    <label class="hint"><input type="checkbox" id="la-show"> Show the password</label>
+    <p class="err" id="la-err" role="alert" hidden></p>
+    <div class="lockask-acts"><button type="submit" class="btn solid">Change password and turn on</button><button type="button" class="btn" id="la-later">Not now</button></div>
+    <p class="hint">Rather do it later? Go to <a href="#account" id="la-acct">Account settings</a> → Change password. After that, this turns on by itself.</p></form>`;
+  const F=box.querySelector("form"), err=box.querySelector("#la-err"), close=()=>box.remove();
+  box.querySelector("#la-later").onclick=()=>{ store("gk-lockask-"+me, Date.now()); close(); };
+  box.querySelector("#la-acct").onclick=()=>close();
+  box.querySelector("#la-show").onchange=e=>box.querySelectorAll("#la-np,#la-np2").forEach(i=>i.type=e.target.checked?"text":"password");
+  F.onsubmit=async e=>{ e.preventDefault(); err.hidden=true; const fail=m=>{ err.textContent=m; err.hidden=false; };
+    const np=box.querySelector("#la-np").value, np2=box.querySelector("#la-np2").value, b=F.querySelector("[type=submit]");
+    if(!np) return fail("Type a new password.");
+    const bad=pwProblem(np, profile&&profile.name); if(bad) return fail(bad);
+    if(np!==np2) return fail("The two passwords don't match. Type them again.");
+    if(np===oldpw) return fail("That's the same as your current password. Choose a new one.");
+    b.disabled=true; b.textContent="Changing…";
+    try{ await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, oldpw)); await u.updatePassword(np); }
+    catch(x){ b.disabled=false; b.textContent="Change password and turn on"; return fail(errText(x)+" Nothing was changed – your old password still works."); }
+    b.textContent="Saving…"; await writeLocks(np); close();
+    toast("Password changed. You can sign in with "+how.replace(/<[^>]*>/g,"")+" and your new password."); };
+  setTimeout(()=>{ const i=box.querySelector("#la-np"); if(i) i.focus(); }, 50);
 }
 async function signInLocked(lock, pw){
   const em = await openLock(lock, pw);

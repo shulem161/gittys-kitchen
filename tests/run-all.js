@@ -944,10 +944,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*133 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 133));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*134 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 134));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 133, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 134, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -958,7 +958,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /132/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /133/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1499,6 +1499,25 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         const nl = (await db.collection('numLocks').doc('9292').get()).exists, still = auth.currentUser && auth.currentUser.uid === uid;
         await auth.signOut(); return {t, wrong, nl, still, gone: !document.getElementById('lockask')}; });
       ok('someone already signed in turns it on with a box asking for their password, without signing out', /no\. 9292/.test(r2.t) && r2.wrong && r2.nl && r2.still && r2.gone, r2);
+      // pwfixhere: a right-but-weak password gets the reason, how to fix it, and a new password right in the box
+      const r3 = await Q.evaluate(async () => { await new Promise(z => setTimeout(z, 800)); const keep = [FEAT.lockhard, FEAT.pwfixhere]; FEAT.lockhard = true; FEAT.pwfixhere = true; const em = 'weak.tester@example.com', pw = 'abc123';
+        const c = await auth.createUserWithEmailAndPassword(em, pw); const uid = c.user.uid;
+        await db.collection('names').doc('weak tester').set({uid, email: ''});
+        await db.collection('users').doc(uid).set({name: 'Weak Tester', status: 'approved', no: 97001, created: Date.now(), favs: [], email: em});
+        for (let i = 0; i < 75 && !(state === 'approved' && profile && profile.name === 'Weak Tester' && me === uid); i++) await new Promise(z => setTimeout(z, 200));
+        let box = null; for (let k = 0; k < 4 && !box; k++) { askLockPw.done = false; store('gk-lockask-' + uid, ''); await askLockPw(); box = document.getElementById('lockask'); if (!box) await new Promise(z => setTimeout(z, 1000)); } if (!box) { FEAT.lockhard = keep[0]; FEAT.pwfixhere = keep[1]; return {nobox: true, state, who: profile && profile.name, me: me === uid, need: await needsLock().catch(e => String(e))}; }
+        box.querySelector('#la-pw').value = pw; box.querySelector('form').requestSubmit();
+        for (let i = 0; i < 20 && !document.getElementById('la-np'); i++) await new Promise(z => setTimeout(z, 200));
+        const t = box.innerText;
+        box.querySelector('#la-np').value = 'short'; box.querySelector('#la-np2').value = 'short'; box.querySelector('form').requestSubmit(); await new Promise(z => setTimeout(z, 300));
+        const shortMsg = box.querySelector('#la-err').textContent;
+        box.querySelector('#la-np').value = 'blue kitchen spoon'; box.querySelector('#la-np2').value = 'blue kitchen spoon'; box.querySelector('form').requestSubmit();
+        for (let i = 0; i < 40 && document.getElementById('lockask'); i++) await new Promise(z => setTimeout(z, 250));
+        const nl = (await db.collection('numLocks').doc('97001').get()).exists, still = auth.currentUser && auth.currentUser.uid === uid;
+        await auth.signOut(); let newOk = false; try { await auth.signInWithEmailAndPassword(em, 'blue kitchen spoon'); newOk = true; await auth.signOut(); } catch (e) {}
+        await db.collection('users').doc(uid).delete(); await db.collection('numLocks').doc('97001').delete().catch(() => {}); await db.collection('names').doc('weak tester').delete().catch(() => {});   // leave no extra member behind
+        FEAT.lockhard = keep[0]; FEAT.pwfixhere = keep[1]; return {t, shortMsg, nl, still, newOk, gone: !document.getElementById('lockask')}; });
+      ok('a right but weak password: the box says what is wrong, how to fix it, and changes it right there', /only 6 characters/.test(r3.t || '') && /How to fix it/.test(r3.t || '') && /Account settings/.test(r3.t || '') && /8 characters/.test(r3.shortMsg || '') && r3.nl && r3.still && r3.newOk && r3.gone, r3);
       await Q.close(); }
     // resetlink: Reset password in Members also gives a link; the link sets a new password and can change the name
     { const r = await A.evaluate(async () => { const kf = FEAT.resetlink; FEAT.resetlink = true; location.hash = 'admin'; route(); await new Promise(z => setTimeout(z, 500));
@@ -1529,7 +1548,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const r = await Q.evaluate(async () => { FEAT.phonesignin = true; FEAT.signinany = true; const em = 'phone.tester@example.com', pw = 'pw-phone-1';
         const c = await auth.createUserWithEmailAndPassword(em, pw); const uid = c.user.uid;
         await db.collection('names').doc('phone tester').set({uid, email: ''});
-        await db.collection('users').doc(uid).set({name: 'Phone Tester', status: 'approved', no: 9393, created: Date.now(), favs: [], email: em});
+        await db.collection('users').doc(uid).set({name: 'Phone Tester', status: 'approved', no: 9797, created: Date.now(), favs: [], email: em});
         for (let i = 0; i < 40 && !(state === 'approved' && profile && profile.name === 'Phone Tester' && me === uid); i++) await new Promise(z => setTimeout(z, 200));
         location.hash = 'account'; route(); await new Promise(z => setTimeout(z, 400));
         const f = document.getElementById('phform'); if (!f) return {nopanel: true};
@@ -2086,7 +2105,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     { await A.goto(F + '#grocery'); await A.waitForTimeout(300); await A.fill('#g-item', 'dish soap'); await A.click('#g-iadd'); await A.waitForTimeout(300);
       const x = A.locator('.g-rec', {hasText: 'dish soap'}).locator('[data-gxrm]'); await x.click(); await A.waitForTimeout(150);
       const asked = /Take it off the list\?/.test(await A.locator('.g-rec', {hasText: 'dish soap'}).innerText());
-      await A.locator('[data-gno]').click(); await A.waitForTimeout(150);
+      try { await A.locator('[data-gno]').click({timeout: 8000}); } catch (e) { await x.click({timeout: 8000}); await A.waitForTimeout(200); await A.locator('[data-gno]').click({timeout: 8000}); }   // the list can redraw while it asks
+      await A.waitForTimeout(150);
       const kept = (await A.locator('.g-rec', {hasText: 'dish soap'}).locator('[data-gxrm]').count()) === 1;
       try { await A.waitForTimeout(200); await A.locator('.g-rec', {hasText: 'dish soap'}).locator('[data-gxrm]').click({timeout: 8000}); await A.waitForTimeout(200); await A.locator('[data-gyes]').click({timeout: 8000}); }
       catch (e) { console.log('NOTE grocery ✕:', e.message.split('\n')[0], await A.evaluate(() => location.hash + ' ' + (document.querySelector('.g-recs') || {outerHTML: 'no list'}).outerHTML.slice(0, 600))); }
@@ -2218,7 +2238,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('…and can be undone', (await A.locator('.sec-items').evaluateAll(els => els.map(e => e.value))).join('|') === 'flour 2 cups|mix and bake');
 
     // Member numbers
-    ok('every approved member has their own member number, starting from 1', await A.evaluate(() => { const n = members.filter(m => m.status === 'approved').map(m => m.no); return n.every(x => x > 0) && n.includes(1) && new Set(n).size === n.length; }));
+    { const r = await A.evaluate(() => { const n = members.filter(m => m.status === 'approved').map(m => m.no); return {ok: n.every(x => x > 0) && n.includes(1) && new Set(n).size === n.length, list: members.filter(m => m.status === 'approved').map(m => m.name + ':' + m.no).join(', ')}; });
+      ok('every approved member has their own member number, starting from 1', r.ok, r.list); }
     await PU.goto(F + '#account'); await PU.waitForTimeout(500);
     ok('…shown in Account settings', /^\d+$/.test((await PU.locator('.acc-no b').innerText()).trim()));
     const puNo = String(await PU.evaluate(() => profile.no));
