@@ -18,6 +18,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Install test tools
-        run: npm i --no-save firebase-tools@13 @firebase/rules-unit-testing@3 firebase@10
+        # exact versions from package-lock.json (Playwright isn't needed here, so no browser is downloaded)
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run the rule checks
         run: npx firebase emulators:exec --only firestore --project demo-gk "node tests/rules-test.mjs"

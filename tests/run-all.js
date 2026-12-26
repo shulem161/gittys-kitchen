@@ -944,10 +944,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*136 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 136));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*138 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 138));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 136, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 138, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -958,7 +958,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /135/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /137/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1631,6 +1631,18 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         const noN = Object.assign({}, lock); delete noN.n; const wrongRounds = await openLock(noN, 'blue river 42');   // n is what opens it
         FEAT.lockhard = k; return {bad, good, n: lock.n, back, left, wrongRounds}; });
       ok('passwords need 8+ characters and not a common one; locks are stronger; a removed member\'s locks go', r.bad.every(Boolean) && r.good.every(Boolean) && r.n === 600000 && r.back === 'x@example.com' && !r.left && r.wrongRounds === '', r); }
+    // weaklock: an old lock made from a weak password is locked again with 1,000,000 rounds and still opens
+    { const r = await A.evaluate(async () => { const keep = profile; const k = [FEAT.lockhard, FEAT.weaklock];
+        const old = await makeLock('wl@example.com', 'abc123', 200000);
+        await db.collection('names').doc('weak lock').set({uid: 'wl-uid', email: '', lock: old});
+        await db.collection('numLocks').doc('7272').set({uid: 'wl-uid', lock: old});
+        await db.collection('numLocks').doc('7273').set({uid: 'other-uid', lock: old});   // someone else's: never touched
+        profile = Object.assign({}, keep, {name: 'Weak Lock', no: 7272, phone: ''});
+        const n = await relockWeak({uid: 'wl-uid', email: 'wl@example.com'}, 'abc123'); profile = keep;
+        const nl = (await db.collection('names').doc('weak lock').get()).data().lock, ml = (await db.collection('numLocks').doc('7272').get()).data().lock, other = (await db.collection('numLocks').doc('7273').get()).data().lock;
+        const opens = [await openLock(nl, 'abc123'), await openLock(ml, 'abc123')];
+        FEAT.lockhard = k[0]; FEAT.weaklock = k[1]; return {n, nn: nl.n, mn: ml.n, on: other.n || 200000, opens}; });
+      ok("a weak password's old sign-in locks are made 5x stronger, still open, and nobody else's are touched", r.n === 2 && r.nn === 1000000 && r.mn === 1000000 && r.on === 200000 && r.opens.every(x => x === 'wl@example.com'), r); }
     // sharestop: stopping a link deletes it and every pass that came through it
     { const r = await A.evaluate(async () => { const k = FEAT.sharestop; FEAT.sharestop = true;
         await db.collection('shares').doc('STOPME01').set({rid: 'rs1', by: 'x', at: Date.now()});
@@ -2343,6 +2355,16 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     const M = await ctx.newPage(); await M.setViewportSize({width: 390, height: 844}); await M.goto(F); await M.waitForTimeout(500);
     ok('no sideways scrolling on phones', await M.evaluate(() => document.documentElement.scrollWidth) <= 390);
 
+    // applinks: in the Android app, a link to another website is copied instead of opening inside the app
+    { const P = await ctx.newPage(); await P.addInitScript(() => { const ua = navigator.userAgent + ' GittysKitchenApp/12'; Object.defineProperty(navigator, 'userAgent', {get: () => ua}); });
+      await P.goto(F); await P.waitForTimeout(500);
+      const r = await P.evaluate(async () => { FEAT.applinks = true; const a = document.createElement('a'); a.href = 'https://evil.example/page'; a.textContent = 'out'; a.id = 'outlink'; document.body.appendChild(a);
+        const b = document.createElement('a'); b.href = '#categories'; b.id = 'inlink'; b.textContent = 'in'; document.body.appendChild(b); return appBuild; });
+      await P.click('#outlink'); await P.waitForTimeout(300);
+      const out = {app: r, url: P.url(), toast: await P.locator('#toast').innerText().catch(() => '')};
+      await P.click('#inlink'); await P.waitForTimeout(300); const inHash = await P.evaluate(() => location.hash);
+      await P.close();
+      ok('in the Android app, an outside link is copied (not opened inside the app) and inside links still work', out.app === 12 && !/evil\.example/.test(out.url) && /paste it in your browser/.test(out.toast) && inHash === '#categories', {out, inHash}); }
     // Offline first visit
     const off = await b.newContext(); await off.route(/gstatic|fonts\.g/, r => r.abort());
     const O = await off.newPage(); await O.goto(F); await O.waitForTimeout(500);

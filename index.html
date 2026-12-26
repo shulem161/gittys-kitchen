@@ -1538,7 +1538,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.50";
+const WEB_VERSION = "5.52";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1639,6 +1639,8 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["applinks","5.52","2026-12-26","Outside links open in your browser (Android app)","From the security check: in the Android app, a link to another website (for example a recipe's source) used to open inside the app, where that website could use the app's file-saving and timer features. Now the link is copied and the app says to paste it in your browser. Links inside Gitty's Kitchen and the app download work as before.", false],
+  ["weaklock","5.51","2026-12-26","Stronger protection for short passwords","From the security check: signing in with your name or number keeps your email locked with your password. For someone whose password is short or common, that lock is now made 5 times harder to break (1,000,000 rounds instead of 200,000) the next time they sign in. They can still sign in exactly as before, and the “Re-verify” box keeps offering to choose a stronger password.", false],
   ["catnodigits","5.50","2026-12-24","No numbers in category names","A new category name can't have numbers in it (like “01 Shakshuka” – usually a recipe name typed into the category box by mistake). Whoever tries gets a clear message saying so and what to type instead. Categories that already exist aren't changed.", false],
   ["rmcat","5.49","2026-12-24","Remove or combine categories","Open a category and, under its name: “Remove this category…” – if it has recipes you choose where they go first (recipes are never deleted); an empty one, like a category made by mistake, goes in one tap, with Undo. “Combine with another category…” – all its recipes go into the category you choose and it's gone from the list. Admins can do both; in an employee's Permissions you can allow “Remove categories” and “Combine two categories into one”. Adding a category with the same name brings it back.", false],
   ["pwfixhere","5.48","2026-12-24","Fix a weak password right there","When the “Re-verify” box says your password is too short or too easy, it now says exactly what's wrong (for example “only 6 characters – it needs at least 8”) and lets you choose a new password right in that box, with tips. Then sign-in with your name or number turns on right away – no need to go to Account settings.", false],
@@ -2051,8 +2053,8 @@ async function dropLocks(x, uid){   // a removed or leaving member: their number
   for(const [col, id] of [["numLocks", x.no?String(x.no):""], ["phoneLocks", x.phone||""]]){
     if(!id) continue; try{ const d=await db.collection(col).doc(id).get(); if(d.exists && d.data().uid===uid) await db.collection(col).doc(id).delete(); }catch(e){} }
 }
-async function makeLock(email, pw){
-  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), n=LOCK_ROUNDS();
+async function makeLock(email, pw, rounds){
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), n=rounds||LOCK_ROUNDS();
   const ct=await crypto.subtle.encrypt({name:"AES-GCM", iv}, await lockKey(pw, salt, n), new TextEncoder().encode(email));
   return Object.assign({s:b64(salt), iv:b64(iv), ct:b64(ct)}, n!==200000 ? {n} : {});
 }
@@ -2060,13 +2062,32 @@ async function openLock(l, pw){
   try{ const pt=await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(l.iv)}, await lockKey(pw, unb64(l.s), l.n||200000), unb64(l.ct)); return new TextDecoder().decode(pt); }
   catch(e){ return ""; }
 }
+// weaklock (security check): the locks are readable by anyone who knows the name, number or phone (they're needed before
+// signing in), so someone could try passwords on a copy at their own pace. A lock that was made with a short or common
+// password before 5.x stays usable, but it's locked again with 1,000,000 rounds (5x the old 200,000), which makes each
+// guess five times slower. No new lock is ever made from a weak password, and the “Re-verify” box keeps offering a
+// stronger one. Only the person's own existing locks are touched; nobody loses name or number sign-in.
+const WEAK_ROUNDS = 1000000;
+async function relockWeak(u, pw){
+  try{
+    const mine = async ref => { const d=await ref.get(); return d.exists && d.data().uid===u.uid && d.data().lock && (d.data().lock.n||200000) < WEAK_ROUNDS ? d : null; };
+    const nk=nameKey(profile.name), refs=[], nref=db.collection("names").doc(nk);
+    const nd=await mine(nref); if(nd && !nd.data().email) refs.push(["name", nref]);
+    if(profile.no){ const r=db.collection("numLocks").doc(String(profile.no)); if(await mine(r)) refs.push(["lock", r]); }
+    if(profile.phone && feat("phonesignin")){ const r=db.collection("phoneLocks").doc(profile.phone); if(await mine(r)) refs.push(["lock", r]); }
+    if(!refs.length) return 0;
+    const lock=await makeLock(u.email, pw, WEAK_ROUNDS);
+    for(const [k, ref] of refs) await (k==="name" ? ref.update({lock}) : ref.set({uid:u.uid, lock}));
+    return refs.length;
+  }catch(e){ return 0; }
+}
 async function writeLocks(pw){
   askLockPw.done=true;   // they just typed their password: no need to ask
   if(!pw || !window.crypto || !crypto.subtle) return;
   for(let i=0; i<40 && !(profile && profile.status==="approved" && auth.currentUser && me===auth.currentUser.uid); i++) await new Promise(z=>setTimeout(z,500));
   await new Promise(z=>setTimeout(z,1500));   // after syncMyEmail has tidied the name
   const u=auth&&auth.currentUser; if(!u || !u.email || !profile || profile.status!=="approved" || me!==u.uid || !feat("signinany")) return;
-  if(feat("lockhard") && pwProblem(pw, profile.name)) return;   // a short or common password: no lock (email and name sign-in still work)
+  if(feat("lockhard") && pwProblem(pw, profile.name)){ if(feat("weaklock")) await relockWeak(u, pw); return; }   // a short or common password: no new lock (email and name sign-in still work)
   try{
     const lock=await makeLock(u.email, pw), nk=nameKey(profile.name);
     const n=await db.collection("names").doc(nk).get();
@@ -3701,8 +3722,18 @@ function publicPage(){
       const y=window.scrollY; publicPage(); window.scrollTo(0,y); }
     catch(e){ toast("Couldn't save. Check your connection."); publicPage(); } });
 }
-function copyText(s){
-  const done=()=>toast("Copied");
+// applinks (security check): in the Android app, a page from another website would open inside the app, where it could
+// use the app's file-saving and alarm features. So outside links are copied instead, with a message to paste them in
+// the browser. Links to this site and to the app download still work as before.
+document.addEventListener("click", e=>{
+  if(!appBuild || !feat("applinks") || e.defaultPrevented) return;
+  const a=e.target.closest && e.target.closest("a[href]"); if(!a) return;
+  let u; try{ u=new URL(a.getAttribute("href"), location.href); }catch(x){ return; }
+  if(!/^https?:$/.test(u.protocol) || u.origin===location.origin || /\.apk$/i.test(u.pathname)) return;
+  e.preventDefault(); copyText(u.href, "Link copied – paste it in your browser. Outside websites don't open inside the app, for safety.");
+}, true);
+function copyText(s, msg){
+  const done=()=>toast(msg||"Copied");
   if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done,()=>fallback());
   else fallback();
   function fallback(){ const ta=document.createElement("textarea"); ta.value=s; document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); done(); }catch(e){ toast(s); } ta.remove(); }
