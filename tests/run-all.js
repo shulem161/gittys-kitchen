@@ -442,6 +442,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('“Release for the team only” keeps it from customers, and the recipe says so', /Team only/.test(await A.locator('.rhead .aud').innerText()) && await A.evaluate(() => RECIPES.find(r => r.t === 'Test Bread Code').pub === false));
     ok('other recipes get a number code starting with 1, counting from 001', /^1\d{2}\d{3}$/.test(await A.locator('.rhead .nochip').innerText().catch(() => '')) && !/1\d\d$/.test(await A.locator('.rhead .nochip').innerText().catch(() => '')), await A.locator('.rhead .nochip').innerText().catch(() => ''));
     await A.goto(F + '#c-bread'); await A.waitForTimeout(400);
+    if (await A.locator('[data-sortpage="cat"]').count()) { await A.locator('[data-sortpage="cat"]').selectOption('code'); await A.waitForTimeout(300); }   // folders open A–Z (folderaz); “By code” still lists by code
     const bc = await A.locator('.rc .nochip').allInnerTexts();
     ok('category lists recipes by code', bc.length >= 2 && bc.every((c, i) => !i || bc[i - 1].localeCompare(c, undefined, {numeric: true}) < 0) && (await A.locator('.rc').first().locator('.nochip').count()) === 1, bc);
     ok('New recipes is first in the category bar', /^New recipes/.test(await A.locator('.tabs .tab').first().innerText()));
@@ -944,10 +945,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*143 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 143));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*146 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 146));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 143, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 146, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -958,7 +959,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /142/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /145/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1358,7 +1359,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       await A.locator('#app [data-sacat]').first().click(); await A.waitForTimeout(300);
       const inCat = await A.locator('#app .grid .rc').count(), back = await A.locator('#sa-back').count();
       ok('Search everywhere opens like the Categories page, says it is for admins only, and a category lists all its recipes', tiles > 3 && /Admins only/.test(txt) && inCat > 0 && back === 1, {tiles, inCat});
-      await A.goto(F + '#search-all'); await A.waitForTimeout(300); const w = await A.evaluate(() => RECIPES[0].t.split(' ')[0]);
+      await A.goto(F + '#search-all'); await A.waitForTimeout(300); if (await A.locator('#sa-back').count()) { await A.click('#sa-back'); await A.waitForTimeout(300); }   // a picked folder now stays picked while you type (searchhere)
+      const w = await A.evaluate(() => RECIPES[0].t.split(' ')[0]);
       const allOn = await A.locator('[data-saon]:checked').count(), allBoxes = await A.locator('[data-saon]').count();
       await A.locator('[data-saon=bin]').uncheck(); await A.fill('#q', w); await A.waitForTimeout(400);
       const st = await A.evaluate(() => ({tiles: document.querySelectorAll('#app [data-sacat]').length, binOff: !document.querySelector('[data-saon=bin]').checked, bookOn: document.querySelector('[data-saon=book]').checked, txt: document.getElementById('app').innerText}));
@@ -1829,6 +1831,44 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         r2 = await A.evaluate(async w => { const d = await db.collection('threads').doc(chatId(w)).get(); const m = d.exists ? d.data().msgs.slice(-1)[0] : null; return m && m.tag ? Object.assign({__w: w}, m.tag) : null; }, who2); }
       await A.evaluate(async ws => { await db.collection('feedback').doc('f-tagtest').delete(); for (const w of ws) await db.collection('threads').doc(chatId(w)).delete().catch(() => {}); }, [...new Set([who, r2 && r2.__w].filter(Boolean))]); await A.waitForTimeout(500);
       ok('you can tag a team member on a suggestion and on a chat message; it arrives in their chat with the text shown', r.text === 'Can you look at this?' && r.tag && r.tag.kind === 'feedback' && /three parts/.test(r.tag.text) && r.members.includes(who) && /three parts/.test(shown) && r2 && r2.kind === 'msg', {r, shown: shown.slice(0, 120), r2}); }
+    // searchhere: the search bar searches the folder you're in
+    { const cat = await A.evaluate(() => { const c = CATS.find(x => RECIPES.filter(r => inCat(r, x)).length >= 2 && RECIPES.some(r => !inCat(r, x))); return c; });
+      await A.goto(F + '#' + await A.evaluate(c => slug(c), cat)); await A.waitForTimeout(400);
+      const ph = await A.getAttribute('#q', 'placeholder');
+      const word = await A.evaluate(c => { const inside = RECIPES.filter(r => inCat(r, c)); const out = RECIPES.filter(r => !inCat(r, c));
+        const w = ['cup', 'sugar', 'flour', 'egg', 'salt', 'oil', 'water'].find(w => inside.some(r => allText(r).toLowerCase().includes(w)) && out.some(r => allText(r).toLowerCase().includes(w))); return w; }, cat);
+      await A.fill('#q', word); await A.waitForTimeout(500);
+      const r = await A.evaluate(c => { const ids = [...document.querySelectorAll('a.rc[href]')].map(a => decodeURIComponent((a.getAttribute('href') || '').slice(1))); const recs = ids.map(id => RECIPES.find(x => x.id === id)).filter(Boolean);
+        return {n: recs.length, allIn: recs.every(x => inCat(x, c)), head: (document.querySelector('.section-head h2') || {}).innerText || ''}; }, cat);
+      await A.click('#sc-wide'); await A.waitForTimeout(300);
+      const wide = await A.evaluate(c => { const ids = [...document.querySelectorAll('a.rc[href]')].map(a => decodeURIComponent((a.getAttribute('href') || '').slice(1))); return ids.map(id => RECIPES.find(x => x.id === id)).filter(Boolean).some(x => !inCat(x, c)); }, cat);
+      await A.fill('#q', word); await A.goto(F + '#' + await A.evaluate(c => slug(c), cat)); await A.waitForTimeout(300); await A.fill('#q', word); await A.waitForTimeout(300); await A.fill('#q', ''); await A.waitForTimeout(400);
+      const back = await A.evaluate(c => location.hash === '#' + slug(c), cat);
+      await A.goto(F + '#'); await A.waitForTimeout(300); const ph2 = await A.getAttribute('#q', 'placeholder');
+      ok('the search bar searches the folder you are in, says so, can widen to the whole cookbook, and clearing goes back to the folder', ph === 'Search in ' + cat + '…' && r.n > 0 && r.allIn && /in /.test(r.head) && wide && back && ph2 === 'Search recipes or ingredients', {cat, word, ph, r, wide, back, ph2}); }
+    // folderaz: a folder always opens A–Z; a changed sort lasts until you leave
+    { const cat = await A.evaluate(() => CATS.find(x => RECIPES.filter(r => inCat(r, x)).length >= 3));
+      const names = async () => A.evaluate(() => [...document.querySelectorAll('a.rc[href]')].map(a => (a.querySelector('h3') || a).innerText.trim().split('\n')[0]));
+      const url = F + '#' + await A.evaluate(c => slug(c), cat);
+      await A.goto(url); await A.waitForTimeout(400); const first = await names();
+      const sorted = [...first].sort((a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}));
+      const sel = A.locator('[data-sortpage="cat"]'); let changed = true;
+      if (await sel.count()) { await sel.selectOption('code'); await A.waitForTimeout(300); changed = (await A.locator('[data-sortpage="cat"]').inputValue()) === 'code'; }
+      await A.goto(F + '#'); await A.waitForTimeout(300); await A.goto(url); await A.waitForTimeout(400);
+      const again = await A.evaluate(() => (document.querySelector('[data-sortpage="cat"]') || {}).value || 'az');
+      ok('a folder always opens in A–Z order (a changed sort lasts only until you leave)', first.length >= 3 && first.join('|') === sorted.join('|') && changed && again === 'az', {cat, first: first.slice(0, 6), sorted: sorted.slice(0, 6), changed, again}); }
+    // edmove: move a recipe to another inbox from the Edit recipe page, without losing what was typed
+    { await A.evaluate(async () => { await db.collection('recipes').doc('r-croissants').update({rv: 'proof', rvUids: [], rvAsk: []}); }); await A.waitForTimeout(500);
+      await A.goto(F + '#edit-r-croissants'); await A.waitForTimeout(600);
+      const label = await A.locator('.ed-move').innerText().catch(() => '');
+      await A.fill('#ed-t', 'Croissants – typed but not saved'); await A.click('.ed-move [data-mvto]'); await A.waitForTimeout(200);
+      const opts = await A.locator('.mv-inline .im-to option').allTextContents();
+      const to = await A.locator('.mv-inline .im-to option').first().getAttribute('value'); await A.selectOption('.mv-inline .im-to', to);
+      await A.fill('.mv-inline .im-why', 'testing the move from the editor'); await A.click('.mv-inline .im-go'); await A.waitForTimeout(800);
+      const r = await A.evaluate(async () => { const d = (await db.collection('recipes').doc('r-croissants').get()).data(); return {rv: d.rv, log: (d.rvLog || []).slice(-1)[0], typed: document.getElementById('ed-t').value, label: (document.querySelector('.ed-move') || {}).innerText || '', hash: location.hash}; });
+      await A.evaluate(async () => { await db.collection('recipes').doc('r-croissants').update({rv: '', pub: true, kosherFrom: '', kosherPub: null, rvNote: '', rvNoteBy: '', priv: false, yoelyFrom: ''}); }); await A.goto(F + '#'); await A.waitForTimeout(600);
+      await A.evaluate(async () => { for (const d of (await db.collection('drafts').where('uid', '==', me).get()).docs) if (JSON.stringify(d.data()).includes('typed but not saved')) await db.collection('drafts').doc(d.id).delete(); }); await A.waitForTimeout(300);
+      ok('on the Edit page an admin sees the inbox and can move the recipe (never up into the approval steps), keeping what was typed', /Need to proofread/.test(label) && opts.length > 0 && !opts.some(o => /For approval|Ready to release/.test(o)) && r.rv !== 'proof' && r.log && r.log.moved && /testing the move/.test(r.log.reason) && r.typed === 'Croissants – typed but not saved' && !/Need to proofread/.test(r.label) && r.hash === '#edit-r-croissants', {label, opts, r}); }
     // spellfix: only a spelling fix keeps a recipe where it is
     { const r = await A.evaluate(() => { const base = {t: 'Chocolate Cake', n: 'Bake well', s: [[1, '', ['2 cups flour', '1 cup sugar']], [0, '', ['Mix the flour and sugar.']]], rv: 'release'};
         const w = (ch) => Object.assign(JSON.parse(JSON.stringify(base)), ch);
@@ -2130,7 +2170,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const hidden = await A.evaluate(() => document.body.classList.contains('kb-open') && getComputedStyle(document.querySelector('.tabbar')).display === 'none');
       await A.setViewportSize({width: 390, height: 840}); await A.waitForTimeout(500);
       const back = await A.evaluate(() => !document.body.classList.contains('kb-open') && getComputedStyle(document.querySelector('.tabbar')).display !== 'none');
-      ok('on a phone the bottom bar hides while the keyboard is open, and comes back after', hidden && back, [hidden, back]);
+      const diag = await A.evaluate(() => ({cls: document.body.className, ih: innerHeight, iw: innerWidth, vv: window.visualViewport && visualViewport.height, kb: document.body.classList.contains('kb-open'), tab: getComputedStyle(document.querySelector('.tabbar')).display, act: document.activeElement && (document.activeElement.id || document.activeElement.tagName), hash: location.hash}));
+      ok('on a phone the bottom bar hides while the keyboard is open, and comes back after', hidden && back, [hidden, back, diag]);
       await A.evaluate(() => document.activeElement && document.activeElement.blur()); await A.setViewportSize(vs); }
     // Not kosher: an inbox before Need to proofread that only gets what an admin puts there
     await A.goto(F + '#kosher'); await A.waitForTimeout(400);

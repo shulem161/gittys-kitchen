@@ -1540,7 +1540,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.57";
+const WEB_VERSION = "5.60";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1641,6 +1641,9 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["edmove","5.60","2026-12-28","Move a recipe to another inbox while editing","On the Edit recipe page, admins now see which inbox the recipe is in, with “⇄ Move to another inbox…” – the same as the Move button in the inboxes: choose where, write why, and it's kept in Activity. It can move a recipe back from For approval or Ready to release, but never up into them (that's what the approval steps are for). What you've typed in the editor stays.", false],
+  ["folderaz","5.59","2026-12-28","Folders open in A–Z order","Every time you open a category (or a section of one), its recipes are in alphabetical order by name – the item numbers follow along in whatever order that gives. You can still pick another order with “Sort”; it lasts until you leave the folder.", false],
+  ["searchhere","5.58","2026-12-28","Search inside the folder you're in","When you're in a category (or a section of one) and type in the search bar on top, it now searches only that folder – the bar says “Search in Cakes…”, and the results say where they're from, with “Search the whole cookbook” if you want everything. Clearing the search takes you back to the folder. In Search everywhere, a folder you picked stays picked while you type.", false],
   ["tagperson","5.57","2026-12-28","Tag someone","On a suggestion or comment in Inboxes, tap “🏷 Tag someone”; on any message in Team messages, tap “🏷 Tag”. Choose a person on the team and add a note if you like – they get it in their Team chat with you, with the suggestion or message shown, and an alert, so they can see it and answer.", false],
   ["chatall","5.56","2026-12-28","Team chats keep every message","A team chat used to keep only its last 200 messages – the oldest one was dropped each time a new one came. Now every message is kept, however long the chat gets.", false],
   ["spellmeaning","5.55","2026-12-28","Spelling fixes that change the meaning go to proofreading","A recipe edit that only fixes spelling doesn't send it back to proofreading. But some one- or two-letter changes change the recipe: tsp → tbsp, oz → lb, covered → uncovered, salted → unsalted, with → without. These now always count as real changes and go through proofreading.", false],
@@ -2794,9 +2797,14 @@ function sortList(list, mode){
   return L;   // best match: keep the order given
 }
 // Sort menu for a page; the choice is remembered per page type
-function sortChoice(page, opts, dflt){ const v=store("gk-sort-"+page); return opts.includes(v) ? v : dflt; }
+// folderaz: a folder (category or section) always opens in A–Z order by name. Changing the sort there lasts until you
+// leave that folder; the next time it opens A–Z again.
+let FOLDER_SORT=null;
+function sortChoice(page, opts, dflt){
+  if(page==="cat" && feat("folderaz")) return FOLDER_SORT && FOLDER_SORT.hash===location.hash && opts.includes(FOLDER_SORT.mode) ? FOLDER_SORT.mode : "az";
+  const v=store("gk-sort-"+page); return opts.includes(v) ? v : dflt; }
 const sortBar = (page, opts, cur) => `<label class="sortbar">Sort <select data-sortpage="${page}" aria-label="Sort recipes">${opts.map(o=>`<option value="${o}" ${o===cur?"selected":""}>${SORT_OPTS[o]}</option>`).join("")}</select></label>`;
-function wireSort(redraw){ const s=app.querySelector("[data-sortpage]"); if(s) s.onchange=()=>{ store("gk-sort-"+s.dataset.sortpage, s.value); const y=window.scrollY; redraw(); window.scrollTo(0, Math.min(y, 200)); }; }
+function wireSort(redraw){ const s=app.querySelector("[data-sortpage]"); if(s) s.onchange=()=>{ if(s.dataset.sortpage==="cat" && feat("folderaz")) FOLDER_SORT={hash:location.hash, mode:s.value}; else store("gk-sort-"+s.dataset.sortpage, s.value); const y=window.scrollY; redraw(); window.scrollTo(0, Math.min(y, 200)); }; }
 // Cards, grouped under headings when the sort has natural groups (day added, or category)
 function sortedCards(list, mode, emptyHTML){
   if(!list.length) return `<div class="grid">${emptyHTML||""}</div>`;
@@ -2821,7 +2829,15 @@ function sectionsOf(list){
 const secSlug = s => "s-"+s.toLowerCase().replace(/[^a-z0-9]+/g,"-");
 const SEC_ICON = {"Family recipes":"Pesach","Cakes & Frostings":"Cakes","Soups & Accompaniments":"Soups","Side Dishes, Vegetables & Salads":"Side Dish","Milchig":"Dairy","Drinks & Desserts":"Desserts"};
 // One section inside a category (e.g. Pesach → Kugel)
+// searchhere: the search bar on top searches the folder you're in (a category, or a section of one) – not the whole
+// cookbook. The results say where they're from, with “Search the whole cookbook” to widen it; emptying the search goes
+// back to the folder. In Search everywhere, a folder you picked stays picked while you type.
+let SEARCH_SCOPE=null;
+const Q_PH="Search recipes or ingredients";
+function setScope(sc){ SEARCH_SCOPE = feat("searchhere") ? sc : null; if(q) q.placeholder = SEARCH_SCOPE ? `Search in ${SEARCH_SCOPE.sec||SEARCH_SCOPE.cat}…` : Q_PH; }
+const inScope = (r, sc) => !sc ? true : sc.sec ? (r.c===sc.cat && (r.sec||"")===sc.sec) : inCat(r, sc.cat);
 function sectionPage(c, s){
+  setScope({cat:c, sec:s, hash:"#"+slug(c)+"--"+secSlug(s)});
   const all = RECIPES.filter(r=>inCat(r,c)), secs = sectionsOf(all), list = all.filter(r=>secOf(r)===s), so = sortChoice("cat", SO_CAT, "code");
   app.innerHTML = `<section class="wrap">${tabs(c)}
     <a class="back" href="#${slug(c)}">← ${esc(c)}</a>
@@ -2833,6 +2849,7 @@ function sectionPage(c, s){
   const on=app.querySelector(".sec-pill.on"); if(on) on.scrollIntoView({block:"nearest",inline:"center"});
 }
 function category(c){
+  setScope({cat:c, hash:"#"+slug(c)});
   const list = RECIPES.filter(r=>inCat(r,c));
   const secs = list.some(r=>r.sec) ? sectionsOf(list) : null, so = sortChoice("cat", SO_CAT, "code");
   app.innerHTML = `<section class="wrap">${tabs(c)}
@@ -2864,23 +2881,25 @@ function favorites(){
 }
 
 function results(term){
-  const t = term.toLowerCase();
+  const t = term.toLowerCase(), sc = feat("searchhere") ? SEARCH_SCOPE : null, POOL = sc ? RECIPES.filter(r=>inScope(r, sc)) : RECIPES;
   const num = (t.match(/^(?:#|no\.?\s*|number\s*)?(\d{1,4})$/)||[])[1];
   const code = (term.trim().match(/^#?([12](?:\s?\d\d){1,2}\s?\d{3})$/)||[])[1];
   const digits = feat("codesearch") ? (term.trim().match(/^#?(\d[\d\s]*)$/)||[])[1] : "";
-  const list = digits ? (()=>{ const d=digits.replace(/\s/g,""); const hit=RECIPES.filter(r=>(codeOf(r)||"").startsWith(d) || String(r.no||"")===d);
+  const list = digits ? (()=>{ const d=digits.replace(/\s/g,""); const hit=POOL.filter(r=>(codeOf(r)||"").startsWith(d) || String(r.no||"")===d);
       return hit.sort((a,b)=>(codeOf(a)||"~").localeCompare(codeOf(b)||"~", undefined, {numeric:true})); })()
-    : code ? RECIPES.filter(r=>codeOf(r)===code.replace(/\s/g,"")) : num ? RECIPES.filter(r=>String(r.no)===num) : RECIPES.filter(r=>[r.t,r.by,r.c,r.sec||"",allText(r)].join(" ").toLowerCase().includes(t));
+    : code ? POOL.filter(r=>codeOf(r)===code.replace(/\s/g,"")) : num ? POOL.filter(r=>String(r.no)===num) : POOL.filter(r=>[r.t,r.by,r.c,r.sec||"",allText(r)].join(" ").toLowerCase().includes(t));
   const titleHits = list.filter(r=>r.t.toLowerCase().includes(t)), so = sortChoice("search", ["best",...SO_ALL], "best");
   const rest = list.filter(r=>!r.t.toLowerCase().includes(t));
   app.innerHTML = `<section class="wrap">${tabs(null)}
-    <div class="section-head"><h2>Results for “${esc(term)}”</h2><p>${list.length} ${list.length===1?"recipe":"recipes"}</p></div>
+    <div class="section-head"><h2>Results for “${esc(term)}”${sc?` <span class="hint">in ${esc(sc.sec||sc.cat)}</span>`:""}</h2><p>${list.length} ${list.length===1?"recipe":"recipes"}</p></div>
+    ${sc?`<p class="hint" style="margin:-6px 0 10px">Searching only in <b>${esc(sc.sec?sc.cat+" · "+sc.sec:sc.cat)}</b>. <a class="link" href="#" id="sc-wide">Search the whole cookbook</a></p>`:""}
     ${mayAllSearch()?`<p class="hint" style="margin:-6px 0 10px"><a class="link" href="#search-all" id="sa-from">🔎 Search everywhere for “${esc(term)}”</a> (inboxes, waiting, declined and the recycle bin too)</p>`:""}
     ${list.length>1?sortBar("search", ["best",...SO_ALL], so):""}
     <div class="grid">${list.length? (so==="best"?"":"")+(()=>{ const L=sortList([...titleHits,...rest], so); return so==="cat"||so==="newest"||so==="oldest" ? `</div>${sortedCards(L, so)}<div class="grid">` : L.map(card).join(""); })() : `<div class="empty">No recipes match that search. Try a dish like “challah” or an ingredient like “farmer's cheese”.</div>`}</div></section>`;
   wireSort(()=>results(term));
   const mws = myWaiting().filter(x=>[x.t||"", x.c||"", x.by||"", (()=>{ try{ return allText(subAsRecipe(x)); }catch(e){ return ""; } })()].join(" ").toLowerCase().includes(t));
   if(mws.length) app.querySelector("section.wrap").insertAdjacentHTML("beforeend", waitBlock(mws, "Your recipes, not published yet"));
+  const scw=document.getElementById("sc-wide"); if(scw) scw.onclick=e=>{ e.preventDefault(); setScope(null); results(term); window.scrollTo(0,0); };
   const saf=document.getElementById("sa-from"); if(saf) saf.onclick=e=>{ e.preventDefault(); history.pushState(null,"","#search-all"); allSearchPage(term); window.scrollTo(0,0); };
 }
 
@@ -6064,6 +6083,7 @@ function editor(r, cat, sub, draft){
       <a class="back" href="${sub?"#"+stageOf(sub):r?"#"+r.id:"#"+(catNow&&CATS.includes(catNow)?slug(catNow):"")}">← Cancel</a>
       <form class="panel-a ed" id="edform" novalidate>
         <h2>${sub?(sub.editOf?"Review changes":"Review recipe"):!isNew?(suggest?"Request a change":"Edit recipe"):"Add a recipe"}</h2>
+        ${!sub && !suggest && !isNew && r ? edMoveHTML(r) : ""}
         ${feat("drafts")?`<div id="ed-drafts"></div>`:""}
         ${sub?`<p class="sub">${sub.editOf?`Changes to “${esc(target?target.t:sub.t)}”`:"New recipe"} sent by ${esc(sub.byName||"a member")} on ${fmtDate(sub.created)}. Fix anything you like, then approve it.</p>`:suggest?`<p class="sub">${esc(ADMIN_NAME)} will look it over before it appears for everyone.</p>`:""}
         <div class="field"><label for="ed-t">Recipe name</label><input id="ed-t" type="text" maxlength="80" value="${esc(src?src.t:(rqDraft&&rqDraft.t)||"")}" placeholder="e.g. Potato Kugel"></div>
@@ -6520,8 +6540,15 @@ document.addEventListener("click", e=>{ const b=e.target.closest && e.target.clo
     if(reason.length<3){ toast("Write why you're moving it"); why.focus(); return; }
     const go=box.querySelector(".im-go"); go.disabled=true;
     const ok = kind==="r" ? await inboxMoveRecipe(findAny(id), to, reason) : await inboxMoveSub(subs.find(x=>x.id===id), to, reason);
+    if(ok && b.closest(".ed-move")){ const r=findAny(id), at2=boxOf(r.rv||"", r); box.remove(); row.querySelector(".hint").innerHTML=`📥 In <b>${esc(INBOX_NAME[at2]||at2)}</b>`; b.dataset.mvto=`r:${id}:${at2}`; return; }
     if(ok){ const y=window.scrollY; route(); window.scrollTo(0,y); } else go.disabled=false; }; });
 const mayInboxMove = () => feat("inboxmove") && isAdmin() && recipesOnline && !offline;
+// edmove: on the Edit recipe page, admins see which inbox the recipe is in and can move it (same “Move to…” box, reason
+// and Activity entry as in the inboxes). It never moves a recipe up into For approval or Ready to release – those are
+// the approval steps – but it can move it back down from them. Moving here doesn't reload the page, so nothing typed is lost.
+const edMoveHTML = r => { if(!feat("edmove") || !mayInboxMove()) return ""; const at=boxOf(r.rv||"", r);
+  if(!["", "approve", "release", ...moveBoxes()].includes(at) || moveBoxes().filter(x=>x!==at).length<1) return "";
+  return `<div class="row ed-move"><span class="hint">📥 ${at ? `In <b>${esc(INBOX_NAME[at]||at)}</b>` : "Not in an inbox (in the cookbook)"}</span><button type="button" class="btn sm" data-mvto="r:${esc(r.id)}:${at}">⇄ Move to another inbox…</button></div>`; };
 const moveBoxes = () => MOVE_BOXES.filter(b => b==="proof" || (b==="yoely" ? feat("yoely") : b==="hu" ? huOn() : feat("nk")));
 async function inboxMoveRecipe(r, toBox, reason){
   const now=Date.now(), from=r.rv, fromBox=boxOf(r.rv, r), to = toBox==="hu" ? "yoely" : toBox, priv = to==="yoely" && feat("private");
@@ -10125,7 +10152,7 @@ window.addEventListener("hashchange", ()=>{ const h=location.hash;
 function navBack(){ if(navStack.length>1){ navGoingBack=true; history.back(); } else location.hash=""; }
 function setBack(){ const b=document.getElementById("navback"); if(b) b.hidden = !location.hash || location.hash==="#" || state!=="approved"; }
 document.getElementById("navback").onclick=navBack;
-function route(){ setBack(); if(guideOn && location.hash.slice(1)!==guideOn.r.id) closeGuide(true); document.body.classList.remove("on-recipe");
+function route(){ setBack(); if(FOLDER_SORT && location.hash!==FOLDER_SORT.hash) FOLDER_SORT=null; if(SEARCH_SCOPE && (location.hash ? location.hash!==SEARCH_SCOPE.hash : !q.value.trim())) setScope(null); /* keep the folder while its search is showing */ if(guideOn && location.hash.slice(1)!==guideOn.r.id) closeGuide(true); document.body.classList.remove("on-recipe");
   // keepplace: coming back to a list (A → recipe → A) opens it where you left it; a list redrawn in place stays put
   const kh=location.hash||"#", kSame=kh===KEEP.cur, kBack=!kSame && kh===KEEP.prev && KEEP.y[kh]!==undefined, kY=window.scrollY;
   const kOpen = kSame && feat("keepopen") ? openDetailsKeys() : null;
@@ -10268,7 +10295,9 @@ function routePage(){
 }
 q.addEventListener("input",()=>{
   const v=q.value.trim();
-  if(feat("searchall2") && location.hash==="#search-all" && mayAllSearch()){ if(feat("catnum")) allSearchPage2.cat=""; allSearchPage2(q.value); return; }
+  if(feat("searchall2") && location.hash==="#search-all" && mayAllSearch()){ if(feat("catnum") && !feat("searchhere")) allSearchPage2.cat=""; allSearchPage2(q.value); return; }
+  if(feat("searchhere") && SEARCH_SCOPE){ if(location.hash) history.replaceState(null,"",location.pathname+location.search);
+    if(!v){ location.hash=SEARCH_SCOPE.hash; return; } document.body.classList.remove("on-recipe"); results(v); setNav(); return; }
   if(location.hash){ history.replaceState(null,"",location.pathname+location.search); }
   document.body.classList.remove("on-recipe");
   v ? results(v) : home(); setNav();
