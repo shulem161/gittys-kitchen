@@ -561,6 +561,8 @@ service cloud.firestore {
     // Who hears about each recipe inbox (admins, and employees allowed to work in it).
     match /meta/{w} {
       allow get: if approvedMember() && w in ['watch-proof', 'watch-approve', 'watch-release', 'watch-yoely'];
+      // 5.54 backupfull: the Full backup lists every settings document (admins only, read only)
+      allow list: if isAdmin() && featOn('backupfull');
       allow write: if isAdmin() && w in ['watch-proof', 'watch-approve', 'watch-release', 'watch-yoely']
         && request.resource.data.keys().hasOnly(['uids']) && request.resource.data.uids is list;
     }
@@ -607,6 +609,7 @@ service cloud.firestore {
     // Members read them; anyone who can scan adds one; nobody changes one (only admins delete).
     match /scans/{key} {
       allow get: if approvedMember();
+      allow list: if isAdmin() && featOn('backupfull');   // 5.54: the Full backup includes scanner readings
       allow create: if approvedMember() && key.size() == 64
         && request.resource.data.keys().hasOnly(['json', 'at', 'by'])
         && request.resource.data.json is string && request.resource.data.json.size() < 400000
@@ -760,6 +763,17 @@ service cloud.firestore {
     }
 
     // Team messages: only employees and admins, and only the people in the conversation.
+    // 5.56 chatall: a chat's earlier messages, moved out when the chat gets close to the 1 MB size limit. Kept for good.
+    match /threadOld/{id} {
+      allow read: if isAdmin() || (isTeam() && request.auth.uid in resource.data.members);
+      allow create: if isTeam() && featOn('chatall')
+        && request.resource.data.keys().hasOnly(['thread', 'part', 'members', 'msgs', 'at', 'by'])
+        && request.resource.data.by == request.auth.uid
+        && id == request.resource.data.thread + '_' + string(request.resource.data.part)
+        && request.auth.uid in get(/databases/$(database)/documents/threads/$(request.resource.data.thread)).data.members
+        && request.resource.data.members == get(/databases/$(database)/documents/threads/$(request.resource.data.thread)).data.members
+        && request.resource.data.msgs is list && request.resource.data.msgs.size() > 0;
+    }
     match /threads/{id} {
       allow read: if (isTeam() && request.auth.uid in resource.data.members) || isAdmin();
       allow create: if isTeam()
@@ -770,10 +784,14 @@ service cloud.firestore {
         && request.resource.data.msgs[0].by == request.auth.uid
         && request.resource.data.msgs[0].text is string && request.resource.data.msgs[0].text.size() <= 1500;
       allow update: if isTeam() && request.auth.uid in resource.data.members
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['msgs', 'updated', 'lastBy', 'readAt', 'done', 'checks', 'unreadFor'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['msgs', 'updated', 'lastBy', 'readAt', 'done', 'checks', 'unreadFor', 'oldParts'])
         // proofreading: each person marks only their own check
         && (!('checks' in request.resource.data) || request.resource.data.checks.diff(resource.data.get('checks', {})).affectedKeys().hasOnly([request.auth.uid]))
-        && request.resource.data.msgs is list && request.resource.data.msgs.size() <= 200
+        && request.resource.data.msgs is list && (request.resource.data.msgs.size() <= 200 || featOn('chatall'))
+        // 5.56 chatall: older messages only move to threadOld (oldParts goes up by one, and that part is written in the same step)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['oldParts'])
+            || (featOn('chatall') && request.resource.data.oldParts == resource.data.get('oldParts', 0) + 1
+                && existsAfter(/databases/$(database)/documents/threadOld/$(id + '_' + string(request.resource.data.oldParts)))))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastBy'])
             || request.resource.data.lastBy == request.auth.uid);
       // 5.37 teamchat: admins keep the whole-team and admins chats' members up to date

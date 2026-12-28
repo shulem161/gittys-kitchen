@@ -944,10 +944,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*138 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 138));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*142 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 142));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 138, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 142, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -958,7 +958,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /137/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /141/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1782,6 +1782,38 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       const [dl] = await Promise.all([A.waitForEvent('download', {timeout: 20000}), A.click('#bk-save')]);
       const j = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
       ok('a full backup shows its size first, then downloads every recipe and setting as one file', sizeShown && /gittys-kitchen-backup-/.test(dl.suggestedFilename()) && Object.keys(j.collections.recipes || {}).length > 3 && !!j.collections.meta && !Object.values(j.collections.names || {}).some(x => x && x.lock), {name: dl.suggestedFilename(), recipes: Object.keys(j.collections.recipes || {}).length, skipped: j.skipped}); }
+    // backupfull: the backup lists on screen what isn't in the file, and has member names, settings and alert settings
+    { const miss = await A.locator('#bk-missing').innerText().catch(() => '');
+      const j = await A.evaluate(async () => { const keep = FEAT.backupfull; FEAT.backupfull = true; const out = {collections: {users: {}}, skipped: ['names', 'bells', 'scans']};
+        const us = (await db.collection('users').get()).docs.slice(0, 5); us.forEach(d => out.collections.users[d.id] = d.data());
+        await backupFill(out, {textContent: ''}); FEAT.backupfull = keep;
+        return {names: Object.keys(out.collections.names || {}).length, lock: Object.values(out.collections.names || {}).some(x => x && x.lock), skipped: out.skipped, missing: out.missing}; });
+      ok('the full backup reads member names one by one (without locks) and lists on screen what is not in the file', /Not in this file/.test(miss) && /sign-in locks/.test(miss) && j.names > 0 && !j.lock && !j.skipped.includes('names') && j.missing.some(m => /scanner readings/.test(m)), {miss: miss.slice(0, 300), j}); }
+    // wholeword: “Coming up” matches whole words only
+    { const r = await A.evaluate(() => { const keep = FEAT.wholeword; FEAT.wholeword = true; const add = [{id: 'ww1', t: 'Nutmeg Cookies', c: 'Cookies'}, {id: 'ww2', t: 'Nutella Brownies', c: 'Cakes'}, {id: 'ww3', t: 'Nut Cake', c: 'Cakes'}, {id: 'ww4', t: 'Honey Nuts', c: 'Snacks'}, {id: 'ww5', t: 'Date Squares', c: 'Cakes'}, {id: 'ww6', t: 'Figure-8 Challah', c: 'Bread'}, {id: 'ww7', t: 'Sufganiyot', c: 'Desserts'}];
+        RECIPES.push(...add); const tu = comingUpList(COMING.find(h => h.key === 'tubshvat')).map(x => x.id).filter(id => /^ww/.test(id)), ch = comingUpList(COMING.find(h => h.key === 'chanukah')).map(x => x.id).filter(id => /^ww/.test(id));
+        RECIPES.splice(RECIPES.length - add.length, add.length); FEAT.wholeword = keep; return {tu, ch}; });
+      ok('“Coming up” matches whole words: “nut” finds Nut Cake and Honey Nuts, not Nutmeg or Nutella; fig not figure', r.tu.join() === 'ww3,ww4,ww5' && r.ch.join() === 'ww7', r); }
+    // spellmeaning: changes of unit or opposite words are never just spelling
+    { const r = await A.evaluate(() => { const keep = FEAT.spellmeaning; FEAT.spellmeaning = true; const base = {t: 'Roast', n: 'Bake covered', s: [[1, '', ['1 tsp salt', '1 stick salted butter', '2 cups flour']], [0, '', ['Bake with the lid on.']]]};
+        const w = (ch) => Object.assign(JSON.parse(JSON.stringify(base)), ch);
+        const o = { tbsp: onlySpelling(base, w({s: [[1, '', ['1 tbsp salt', '1 stick salted butter', '2 cups flour']], [0, '', ['Bake with the lid on.']]]})),
+          T: onlySpelling(base, w({s: [[1, '', ['1 T salt', '1 stick salted butter', '2 cups flour']], [0, '', ['Bake with the lid on.']]]})),
+          unsalted: onlySpelling(base, w({s: [[1, '', ['1 tsp salt', '1 stick unsalted butter', '2 cups flour']], [0, '', ['Bake with the lid on.']]]})),
+          uncovered: onlySpelling(base, w({n: 'Bake uncovered'})), without: onlySpelling(base, w({s: [[1, '', ['1 tsp salt', '1 stick salted butter', '2 cups flour']], [0, '', ['Bake without the lid on.']]]})),
+          typo: onlySpelling(base, w({s: [[1, '', ['1 tsp salt', '1 stick salted buter', '2 cups flour']], [0, '', ['Bake wiht the lid on.']]]})) };
+        FEAT.spellmeaning = keep; return o; });
+      ok('tsp→tbsp, t→T, salted→unsalted, covered→uncovered and with→without are never “just spelling” (real typos still are)', !r.tbsp && !r.T && !r.unsalted && !r.uncovered && !r.without && r.typo, r); }
+    // chatall: a chat keeps every message; when it gets big, the oldest move to threadOld and show with “Show earlier messages”
+    { const r = await A.evaluate(async () => { const keep = [FEAT.chatall, FEAT.msgsafe, CHAT_MAX, CHAT_KEEP]; FEAT.chatall = true; CHAT_MAX = 30000; CHAT_KEEP = 15000; const id = 'big' + Date.now();
+        const msgs = Array.from({length: 260}, (_, i) => ({by: me, name: 'x', text: 'message ' + i + ' ' + 'y'.repeat(100), at: i + 1}));
+        await db.collection('threads').doc(id).set({by: me, members: [me], names: {}, msgs, updated: 1, lastBy: me, readAt: {}, done: false, chat: 'dm'});
+        const t = {id, msgs: msgs.slice(), members: [me]}; await replyThread(t, 'the newest');
+        const d = (await db.collection('threads').doc(id).get()).data(), old = (await db.collection('threadOld').doc(id + '_1').get());
+        const oldMsgs = old.exists ? old.data().msgs : []; const all = [...oldMsgs, ...d.msgs].map(m => m.text.split(' ').slice(0, 2).join(' '));
+        await loadEarlier([Object.assign({id}, d)]); const earlier = (EARLIER[id] || []).length;
+        FEAT.chatall = keep[0]; CHAT_MAX = keep[2]; CHAT_KEEP = keep[3]; return {kept: all.length, first: all[0], last: all[all.length - 1], parts: d.oldParts, inChat: d.msgs.length, earlier, oldMembers: old.exists && old.data().members.join()}; });
+      ok('a team chat keeps every message: past the size limit the oldest move to “earlier messages”, none dropped', r.kept === 261 && r.first === 'message 0' && r.last === 'the newest' && r.parts === 1 && r.inChat < 261 && r.earlier === 261 - r.inChat && r.oldMembers, r); }
     // spellfix: only a spelling fix keeps a recipe where it is
     { const r = await A.evaluate(() => { const base = {t: 'Chocolate Cake', n: 'Bake well', s: [[1, '', ['2 cups flour', '1 cup sugar']], [0, '', ['Mix the flour and sugar.']]], rv: 'release'};
         const w = (ch) => Object.assign(JSON.parse(JSON.stringify(base)), ch);

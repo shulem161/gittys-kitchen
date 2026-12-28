@@ -127,6 +127,7 @@ body.in-pane .updbar,body.in-pane .pvbar{display:none!important}
 .lockask{position:fixed;inset:0;z-index:300;background:rgba(20,28,40,.45);display:flex;align-items:center;justify-content:center;padding:16px}.lockask-card{background:var(--card,#fff);border-radius:16px;padding:20px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}.lockask-card h3{margin:0 0 6px}.lockask-acts{display:flex;gap:8px;margin-top:10px}
 .lockask-card{max-height:calc(100vh - 32px);overflow:auto}.la-tips{margin:2px 0 10px 18px;padding:0}.la-tips li{margin:2px 0}
 .rmcat-row{margin:-6px 0 14px}.rmcat-box{margin:0 0 16px}.rmcat-box h3{margin:0 0 8px}
+.bk-missing{margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--soft,#f3f5f8)}.bk-missing ul{margin:6px 0 0 18px;padding:0}.bk-missing li{margin:3px 0}
 .upd-lvls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.upd-lvls .chip{border:1px solid var(--line,#ddd);background:transparent;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:inherit}.upd-lvls .chip.on{background:var(--accent,#2C5A9E);border-color:transparent;color:#fff}.lvl-pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:4px}.lvl-all{background:#E3F2E8;color:#1E6B3A}.lvl-team{background:#E6EEF9;color:#2C5A9E}.lvl-admin{background:#FBEFD9;color:#8A5A00}
 .rl-cancel{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 body.gk-ac .grecaptcha-badge{visibility:hidden}.recap-note{font-size:12px;margin:-4px 0 8px}
@@ -1538,7 +1539,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.52";
+const WEB_VERSION = "5.56";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1639,6 +1640,10 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["chatall","5.56","2026-12-28","Team chats keep every message","A team chat used to keep only its last 200 messages – the oldest one was dropped each time a new one came. Now every message is kept, however long the chat gets.", false],
+  ["spellmeaning","5.55","2026-12-28","Spelling fixes that change the meaning go to proofreading","A recipe edit that only fixes spelling doesn't send it back to proofreading. But some one- or two-letter changes change the recipe: tsp → tbsp, oz → lb, covered → uncovered, salted → unsalted, with → without. These now always count as real changes and go through proofreading.", false],
+  ["backupfull","5.54","2026-12-28","A complete backup","Full backup now also has the member names, alert settings, the app's settings, scanner readings and your own drafts – before, these were left out without saying so. Anything still not in the file is listed on the screen under the download button (for example sign-in locks and one-time reset codes, which are left out on purpose).", false],
+  ["wholeword","5.53","2026-12-28","“Coming up” finds the right recipes","“Coming up” on the home page now matches whole words only: for Tu B'Shvat, “nut” finds “Nut Cake” and “Nuts” but no longer nutmeg or Nutella, and “fig” no longer finds “figure”. Holiday foods with longer names (sufganiyot, hamantashen) are still found.", false],
   ["applinks","5.52","2026-12-26","Outside links open in your browser (Android app)","From the security check: in the Android app, a link to another website (for example a recipe's source) used to open inside the app, where that website could use the app's file-saving and timer features. Now the link is copied and the app says to paste it in your browser. Links inside Gitty's Kitchen and the app download work as before.", false],
   ["weaklock","5.51","2026-12-26","Stronger protection for short passwords","From the security check: signing in with your name or number keeps your email locked with your password. For someone whose password is short or common, that lock is now made 5 times harder to break (1,000,000 rounds instead of 200,000) the next time they sign in. They can still sign in exactly as before, and the “Re-verify” box keeps offering to choose a stronger password.", false],
   ["catnodigits","5.50","2026-12-24","No numbers in category names","A new category name can't have numbers in it (like “01 Shakshuka” – usually a recipe name typed into the category box by mistake). Whoever tries gets a clear message saying so and what to type instead. Categories that already exist aren't changed.", false],
@@ -2605,9 +2610,11 @@ const COMING = [
   {key:"roshhashana", he:"ראש השנה", name:"Rosh Hashana", words:["honey","apple","tzimmes","tzimmis","carrot","pomegranate","round challah","teiglach","lekach"]},
   {key:"yomkippur", he:"יום כיפור", name:"Yom Kippur", words:["kreplach","chicken soup","break fast","breakfast"]},
   {key:"sukkos", he:"סוכות", name:"Sukkos", words:["stuffed cabbage","holishkes","kreplach","stuffed pepper","strudel"]},
-  {key:"chanukah", he:"חנוכה", name:"Chanukah", words:["latke","latkes","donut","doughnut","sufgan","pontchk","ponchik","fritter","zelabia","cheese pancake"]},
+  {key:"chanukah", he:"חנוכה", name:"Chanukah", words:["latke","latkes","donut","doughnut","sufgan","pontchk","ponchik","fritter","zelabia","cheese pancake"],
+    whole:["latke","donut","doughnut","sufganiyah","sufganiyot","sufganiyos","sufganiya","ponchik","ponchki","pontchki","fritter","zelabia","cheese pancake"]},
   {key:"tubshvat", he:"ט״ו בשבט", name:"Tu B'Shvat", words:["date","dates","fig","carob","fruit salad","nut","almond"]},
-  {key:"purim", he:"פורים", name:"Purim", words:["hamantash","homentash","hamantaschen","kreplach","mishloach"]},
+  {key:"purim", he:"פורים", name:"Purim", words:["hamantash","homentash","hamantaschen","kreplach","mishloach"],
+    whole:["hamantash","hamantashen","hamantaschen","homentash","homentashen","kreplach","mishloach manos","mishloach manot"]},
   {key:"pesach", he:"פסח", name:"Pesach", cat:"Pesach", words:["matzo","matzah","pesach","passover","charoses","haroset"]},
   {key:"shavuos", he:"שבועות", name:"Shavuos", words:["cheesecake","cheese cake","blintz","blintzes","cheese","dairy"]},
 ];
@@ -2620,7 +2627,9 @@ function comingUpNext(){
 }
 function comingUpList(h){
   const P=(COMING_PICKS&&COMING_PICKS[h.key])||{}, add=P.add||[], drop=new Set(P.drop||[]);
-  const hit=r=>{ const t=(r.t||"").toLowerCase(); return (h.cat && (r.c===h.cat || (r.also||[]).includes(h.cat))) || h.words.some(w=>new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).test(t)); };
+  // wholeword: match whole words only (with a plural s/es), so “nut” finds “Nut Cake” and “Nuts” but not nutmeg or Nutella
+  const ww=feat("wholeword"), words=ww ? (h.whole||h.words) : h.words, rx=w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const hit=r=>{ const t=(r.t||"").toLowerCase(); return (h.cat && (r.c===h.cat || (r.also||[]).includes(h.cat))) || words.some(w=>(ww ? new RegExp("\\b"+rx(w)+"(?:s|es)?\\b") : new RegExp("\\b"+rx(w))).test(t)); };
   // Pesach recipes only before Pesach – and before Pesach only Pesach recipes; year-round and Commercial recipes for the others
   const fits=r=>h.cat ? isPesach(r.c) : !isPesach(r.c);
   const auto=RECIPES.filter(r=>!drop.has(r.id) && fits(r) && hit(r)), picked=add.map(id=>RECIPES.find(r=>r.id===id)).filter(r=>r && fits(r));
@@ -5394,7 +5403,7 @@ async function markProof(t, ok, note){
   const now=Date.now(), checks=Object.assign({}, t.checks||{}, {[me]:{ok, at:now, name:myName()}});
   const upd={checks, updated:now, lastBy:me, readAt:Object.assign({}, t.readAt||{}, {[me]:now})};
   const text = (ok ? "✓ Looks good" : "✗ Needs changes") + (note ? ": "+note : "");
-  if(feat("msgsafe")) await threadAppend(t, {by:me, name:myName(), text, at:now}, {checks:{[me]:{ok, at:now, name:myName()}}});
+  if(feat("msgsafe") || feat("chatall")) await threadAppend(t, {by:me, name:myName(), text, at:now}, {checks:{[me]:{ok, at:now, name:myName()}}});
   else {
   upd.msgs=[...(t.msgs||[]), {by:me, name:myName(), text, at:now}].slice(-200);
   await db.collection("threads").doc(t.id).update(upd); Object.assign(t, upd);
@@ -5427,11 +5436,22 @@ async function startThread(to, text, r, kind){
 }
 // msgsafe: a message is added to the conversation as it is on the server right now (in one transaction), so two people
 // sending at the same moment never wipe out each other's message
+// chatall: a chat keeps every message. A chat is one database document (at most 1 MB), so when its messages grow past
+// about 700 KB, the oldest ones (down to about 350 KB left) move – in the same step – into a “threadOld” document that
+// belongs to the same chat; the chat page shows them with “Show earlier messages”. Nothing is ever dropped.
+let CHAT_MAX=700000, CHAT_KEEP=350000;   // let: the tests use smaller sizes
 async function threadAppend(t, m, extra){
   const ref=db.collection("threads").doc(t.id); let out;
   await db.runTransaction(async tx=>{
     const s=await tx.get(ref), d=(s.exists && s.data()) || {};
-    out=Object.assign({msgs:[...(d.msgs||[]), m].slice(-200), updated:m.at, lastBy:me, readAt:Object.assign({}, d.readAt||{}, {[me]:m.at})}, extra||{});
+    let all=[...(d.msgs||[]), m], parts=d.oldParts||0, old=null;
+    if(feat("chatall")){
+      if(JSON.stringify(all).length > CHAT_MAX){ let keep=all.length, size=0;
+        while(keep>1 && size + JSON.stringify(all[keep-1]).length < CHAT_KEEP){ size+=JSON.stringify(all[keep-1]).length; keep--; }
+        old=all.slice(0, keep); all=all.slice(keep); parts++;
+        tx.set(db.collection("threadOld").doc(`${t.id}_${parts}`), {thread:t.id, part:parts, members:d.members||t.members||[], msgs:old, at:m.at, by:me}); }
+    } else all=all.slice(-200);
+    out=Object.assign({msgs:all, updated:m.at, lastBy:me, readAt:Object.assign({}, d.readAt||{}, {[me]:m.at})}, old?{oldParts:parts}:{}, extra||{});
     if(extra && extra.checks) out.checks=Object.assign({}, d.checks||{}, extra.checks);
     tx.update(ref, out); });
   Object.assign(t, out); return out;
@@ -5439,7 +5459,7 @@ async function threadAppend(t, m, extra){
 async function replyThread(t, text, m0){
   if(previewBlocked()) throw {code:"preview"};
   const now=m0?m0.at:Date.now();
-  if(feat("msgsafe")) await threadAppend(t, m0||{by:me, name:myName(), text, at:now}, {done:false});
+  if(feat("msgsafe") || feat("chatall")) await threadAppend(t, m0||{by:me, name:myName(), text, at:now}, {done:false});
   else {
   const msgs=[...(t.msgs||[]), m0||{by:me, name:myName(), text, at:now}].slice(-200), readAt=Object.assign({}, t.readAt||{}, {[me]:now});
   await db.collection("threads").doc(t.id).update({msgs, updated:now, lastBy:me, readAt, done:false});
@@ -5486,7 +5506,13 @@ const chatName = key => key==="team" ? "Whole team" : key==="admins" ? (isAdmin(
 // Earlier conversations show inside the chat they belong to, in the order the messages came (nothing is moved in the data)
 const oldChatKey = t => t.chat || t.kind==="proof" ? null : t.to==="team" ? "team" : t.to==="admins" ? (isAdmin() && t.by && !TEAM.some(x=>x.uid===t.by && (x.role==="owner"||x.role==="admin")) ? "adm-"+t.by : "admins") : (t.members||[]).length===2 ? t.members.find(u=>u!==me) : (t.members||[]).length===1 ? me : null;
 const chatThreads = key => THREADS.filter(t=>t.id===chatId(key) || oldChatKey(t)===key);
-function chatMsgs(key){ return chatThreads(key).flatMap(t=>(t.msgs||[]).map((m,i)=>t.chat || i>0 || !t.rid ? m : Object.assign({ref:{kind:"recipe", id:t.rid, title:t.rtitle}}, m))).sort((a,b)=>(a.at||0)-(b.at||0)); }
+const EARLIER={};   // chatall: earlier messages loaded from threadOld, by chat id
+async function loadEarlier(threads){
+  for(const t of threads){ if(!t.oldParts || EARLIER[t.id]) continue;
+    const q = isAdmin() ? db.collection("threadOld").where("thread","==",t.id) : db.collection("threadOld").where("members","array-contains",me).where("thread","==",t.id);
+    const s=await q.get(); EARLIER[t.id]=s.docs.map(d=>d.data()).sort((a,b)=>(a.part||0)-(b.part||0)).flatMap(d=>d.msgs||[]); }
+}
+function chatMsgs(key){ return chatThreads(key).flatMap(t=>[...(EARLIER[t.id]||[]), ...(t.msgs||[])].map((m,i)=>t.chat || i>0 || !t.rid ? m : Object.assign({ref:{kind:"recipe", id:t.rid, title:t.rtitle}}, m))).sort((a,b)=>(a.at||0)-(b.at||0)); }
 const chatLink = (s) => esc(s).replace(/https?:\/\/[^\s<]+/g, u=>`<a class="link" href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g,"<br>");
 async function sendChat(key, text, extra){
   if(previewBlocked()) throw {code:"preview"};
@@ -5533,6 +5559,7 @@ function chatPage(key){
   app.innerHTML=`<section class="wrap tools-page chat-page">
     <a class="back" href="#team">← Team messages</a>
     <div class="chat-head"><span class="chat-av">${key==="team"?"👥":key==="admins"?"⭐":esc((chatName(key)[0]||"?").toUpperCase())}</span><h3>${esc(chatName(key))}</h3></div>
+    ${feat("chatall") && chatThreads(key).some(t=>t.oldParts && !EARLIER[t.id]) ? `<p class="chat-earlier"><button type="button" class="btn sm" id="chat-earlier">⬆ Show earlier messages</button></p>` : ""}
     <ul class="chat-msgs" id="chat-msgs">${msgs.length?msgs.map((m,i)=>`<li class="${m.by===me?"me":""}" data-at="${esc(String(m.at))}">
       <div class="tm-bub">${key==="team"||key==="admins"?(m.by===me?"":`<b class="chat-from">${esc(m.name||"")}</b>`):""}${quote(m.re)}${refCard(m.ref)}${m.text?`<div>${chatLink(m.text)}</div>`:""}</div>
       <span class="hint">${fmtWhen(m.at)} · <button type="button" class="link" data-reply="${i}">↩ Reply</button></span></li>`).join("")
@@ -5550,6 +5577,9 @@ function chatPage(key){
     const x1=document.getElementById("chat-x1"), x2=document.getElementById("chat-x2"); if(x1) x1.onclick=()=>{ chatReply=null; showPend(); }; if(x2) x2.onclick=()=>{ chatRef=null; showPend(); }; };
   if(chatReply && chatReply.chat!==id) chatReply=null; if(chatRef && chatRef.chat!==id) chatRef=null; showPend();
   app.querySelectorAll("[data-reply]").forEach(b=>b.onclick=()=>{ const m=msgs[+b.dataset.reply]; chatReply={chat:id, at:m.at, by:m.by, name:m.name, text:m.text||(m.ref?"🍰 "+m.ref.title:"")}; showPend(); ta.focus(); });
+  const ce=document.getElementById("chat-earlier"); if(ce) ce.onclick=async()=>{ ce.disabled=true; ce.textContent="Loading…";
+    try{ await loadEarlier(chatThreads(key)); chatPage(key); const L2=document.getElementById("chat-msgs"); if(L2 && L2.firstElementChild) L2.firstElementChild.scrollIntoView({block:"start"}); }
+    catch(x){ ce.disabled=false; ce.textContent="⬆ Show earlier messages"; toast("Couldn't load them. Check your connection."); } };
   app.querySelectorAll("[data-goto]").forEach(b=>b.onclick=()=>{ const li=app.querySelector(`.chat-msgs li[data-at="${CSS.escape(b.dataset.goto)}"]`);
     if(!li){ toast("That message isn't here anymore"); return; } li.scrollIntoView({block:"center", behavior:"smooth"}); li.classList.add("chat-flash"); setTimeout(()=>li.classList.remove("chat-flash"), 1600); });
   document.getElementById("chat-att").onclick=()=>{ const p=document.getElementById("chat-pick"); p.hidden=!p.hidden; if(!p.hidden) document.getElementById("chat-rq").focus(); };
@@ -6628,8 +6658,28 @@ const lastMove = r => { const L=r.rvLog||[], e=L[L.length-1];
 // taken out, a line or a part added, moved or removed, another category – still does (better checked twice than once too little).
 function levDist(a, b){ if(a===b) return 0; if(Math.abs(a.length-b.length)>8) return 99; let p=[...Array(b.length+1).keys()];
   for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++) c[j]=Math.min(p[j]+1, c[j-1]+1, p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[b.length]; }
+// spellmeaning: a change that alters the meaning is never “just spelling”, even when it's only a letter or two:
+// a different measuring unit (tsp → tbsp, oz → lb, t → T), or a word turned into its opposite (covered → uncovered,
+// salted → unsalted, with → without…). Such an edit goes through proofreading like any other change.
+const UNIT_ALIAS={t:"tsp",tsp:"tsp",tsps:"tsp",teaspoon:"tsp",teaspoons:"tsp",T:"tbsp",tbsp:"tbsp",tbsps:"tbsp",tbs:"tbsp",tbl:"tbsp",tablespoon:"tbsp",tablespoons:"tbsp",
+  c:"cup",cup:"cup",cups:"cup",oz:"oz",ounce:"oz",ounces:"oz",lb:"lb",lbs:"lb",pound:"lb",pounds:"lb",g:"g",gr:"g",gram:"g",grams:"g",kg:"kg",kilo:"kg",kilos:"kg",
+  ml:"ml",l:"l",liter:"l",liters:"l",litre:"l",litres:"l",qt:"qt",quart:"qt",quarts:"qt",pt:"pt",pint:"pt",pints:"pt",gal:"gal",gallon:"gal",gallons:"gal",
+  pinch:"pinch",dash:"dash",stick:"stick",sticks:"stick",can:"can",cans:"can",pkg:"pkg",package:"pkg",packages:"pkg",inch:"in",inches:"in",in:"in",cm:"cm",
+  f:"F",F:"F",c_:"C",clove:"clove",cloves:"clove",head:"head",heads:"head",bunch:"bunch",bunches:"bunch",slice:"slice",slices:"slice"};
+const OPPOSITES=[["with","without"],["more","less"],["before","after"],["hot","cold"],["high","low"],["large","small"],["fresh","frozen"],["raw","cooked"],["add","omit"],["on","off"],["in","out"],["over","under"],["thick","thin"],["sweet","sour"],["light","dark"],["boneless","bone-in"],["skinless","skin-on"]];
+function meaningChanged(x, y){
+  const toks=z=>String(z).replace(/[(),;:]/g," ").split(/\s+/).map(w=>w.replace(/\.$/,"")).filter(Boolean);
+  const unit=w=>UNIT_ALIAS[w]!==undefined && (w==="T"||w==="t"||w==="F") ? UNIT_ALIAS[w] : UNIT_ALIAS[w.toLowerCase()];
+  const units=z=>toks(z).map(unit).filter(Boolean).join("|"); if(units(x)!==units(y)) return true;
+  const wx=new Set(toks(x).map(w=>w.toLowerCase())), wy=new Set(toks(y).map(w=>w.toLowerCase()));
+  const flip=(A,B)=>[...A].some(w=>!B.has(w) && (B.has("un"+w)||B.has("non"+w)||B.has("non-"+w)||B.has("in"+w)||B.has("dis"+w)
+    || (/^(un|in|dis)/.test(w) && w.length>5 && B.has(w.replace(/^(un|in|dis)/,""))) || (/^non-?/.test(w) && B.has(w.replace(/^non-?/,"")))));
+  if(flip(wx,wy) || flip(wy,wx)) return true;
+  return OPPOSITES.some(([a,b])=>(wx.has(a)&&!wy.has(a)&&wy.has(b)&&!wx.has(b)) || (wx.has(b)&&!wy.has(b)&&wy.has(a)&&!wx.has(a)));
+}
 function spellOnly(x, y){
   if(x===y) return true;
+  if(feat("spellmeaning") && meaningChanged(x, y)) return false;
   const nums=z=>(z.match(/\d+(?:[.,/]\d+)?/g)||[]).join("|"); if(nums(x)!==nums(y)) return false;
   const wx=x.split(/\s+/).filter(Boolean), wy=y.split(/\s+/).filter(Boolean); if(Math.abs(wx.length-wy.length)>1) return false;
   const d=levDist(x.toLowerCase(), y.toLowerCase()); return d <= Math.max(2, Math.round(Math.max(x.length, y.length)*0.12)) && d<=6;
@@ -7236,12 +7286,36 @@ function backupReady(out, n, photos, st){
     const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([bytes], {type:"application/json"})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000); toast("Backup downloaded");
   };
 }
+// backupfull: some parts can't be read as a whole list (member names, alert settings, the app's settings, scanner
+// readings) and used to be left out without a word. They're now read one by one (settings and scanner readings by list,
+// which the rules allow admins), and anything still not in the file is listed on the screen and in the file ("missing").
+const META_DOCS=["admin","claude","codes","comingup","counter","customers","dupes","employees","features","look","menunames","people","public","ratewatch","release","reqwatch","team","dataChanges","updnotified","watch-proof","watch-approve","watch-release","watch-yoely"];
+async function backupFill(out, st){
+  const C=out.collections, users=Object.entries(C.users||{}), miss=out.missing=[];
+  const one=async(col, id)=>{ try{ const d=await db.collection(col).doc(id).get(); if(d.exists){ let x=d.data(); if(col==="names" && x && x.lock){ x=Object.assign({}, x); delete x.lock; } (C[col]=C[col]||{})[id]=x; } return true; }catch(e){ return false; } };
+  const fill=async(col, ids, label)=>{ if(C[col] && Object.keys(C[col]).length) return; st.textContent=`Reading ${label}…`; let bad=0;
+    for(const id of ids) if(!(await one(col, id))) bad++;
+    out.skipped=out.skipped.filter(x=>x!==col); if(bad) miss.push(`${label}: ${bad} couldn't be read`); };
+  await fill("names", [...new Set(users.map(([,u])=>u && u.name ? nameKey(u.name) : "").filter(Boolean))], "member names");
+  for(const [col, label] of [["bells","alert doorbells"],["quiet","quiet times"],["notify","alert settings"]]) await fill(col, users.map(([id])=>id), label);
+  if(!C.meta || !Object.keys(C.meta).length) await fill("meta", META_DOCS, "app settings");
+  try{ const q=await db.collection("drafts").where("uid","==",me).get(); C.drafts={}; q.docs.forEach(d=>C.drafts[d.id]=d.data()); }catch(e){ miss.push("your own drafts couldn't be read"); }
+  for(const c of out.skipped.filter(x=>!/photos left out/.test(x))) miss.push(c==="scans" ? "scanner readings (couldn't be read – the database rules for this come with this update)" : `${c} (couldn't be read)`);
+  miss.push("sign-in locks (name, number and phone sign-in) – on purpose: each person's lock is made again the next time they sign in");
+  miss.push("reset and recovery codes – on purpose: they're one-time secret codes");
+  miss.push("other members' private drafts and “My stuff” – on purpose: only each person can read their own");
+  if(out.skipped.some(x=>/photos left out/.test(x))) miss.push("photos, recipe-card photos and scans – you chose to leave photos out");
+}
+function backupMissingList(out){
+  const el=document.getElementById("bk-missing"); if(!el) return;
+  el.innerHTML=`<div class="bk-missing"><b>Not in this file:</b><ul>${(out.missing||[]).map(m=>`<li>${esc(m)}</li>`).join("")}</ul></div>`;
+}
 function backupPage(){
   app.innerHTML=`<section class="wrap tools-page"><div class="section-head" style="margin-top:28px"><h2>💾 Full backup</h2><p>Download everything in the cookbook as one file onto this device</p></div>
     <div class="panel-a"><p>The file has every recipe (published, hidden and removed), recipes waiting in the inboxes, members and their settings, menus, team messages, activity and the app settings. It's saved only on this device – keep it somewhere safe, because it has your family's and members' details.</p>
       <label class="tog"><input type="checkbox" id="bk-photos" checked> <span>Include photos <span class="hint">(makes the file much bigger)</span></span></label>
       <p style="margin-top:12px"><button type="button" class="btn solid" id="bk-go">⬇ Download the backup</button> <span id="bk-st" class="hint"></span></p>
-      <p class="hint">The app itself (its code) is kept safe on GitHub, so this file is all you need to bring the data back.</p></div></section>`;
+      <p class="hint">The app itself (its code) is kept safe on GitHub, so this file is all you need to bring the data back.</p><div id="bk-missing"></div></div></section>`;
   document.getElementById("bk-go").onclick=async()=>{
     const st=document.getElementById("bk-st"), btn=document.getElementById("bk-go"), photos=document.getElementById("bk-photos").checked; btn.disabled=true;
     const out={app:"Gitty's Kitchen", version:WEB_VERSION, made:new Date().toISOString(), by:myName(), collections:{}, skipped:[]};
@@ -7249,7 +7323,9 @@ function backupPage(){
       st.textContent=`Reading ${c}…`;
       try{ const q=await db.collection(c).get(); out.collections[c]={}; q.docs.forEach(d=>{ let x=d.data(); if(c==="names" && x && x.lock){ x=Object.assign({}, x); delete x.lock; } out.collections[c][d.id]=x; }); }
       catch(e){ out.skipped.push(c); } }
+    if(feat("backupfull")) await backupFill(out, st);
     const n=Object.values(out.collections).reduce((a,v)=>a+Object.keys(v).length,0);
+    if(feat("backupfull")) backupMissingList(out);
     if(feat("backupapp")){ btn.disabled=false; return backupReady(out, n, photos, st); }
     const blob=new Blob([JSON.stringify(out)], {type:"application/json"}), a=document.createElement("a");
     a.href=URL.createObjectURL(blob); a.download=`gittys-kitchen-backup-${new Date().toISOString().slice(0,10)}.json`; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000);

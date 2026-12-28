@@ -820,6 +820,31 @@ await check('…but not change anything else on a recipe', assertFails(updateDoc
 await check('an employee allowed to combine categories can move recipes too', assertSucceeds(updateDoc(doc(as('mgc'), 'recipes', 'rc1'), { c: 'Oops', also: ['Cakes'], updated: 5 })));
 await check("an employee without either can't change a recipe's extra categories", assertFails(updateDoc(doc(as('nocat'), 'recipes', 'rc1'), { also: [], updated: 6 })));
 
+// 5.54 backupfull + 5.56 chatall
+await env.withSecurityRulesDisabled(async c => {
+  const d = c.firestore();
+  await setDoc(doc(d, 'users', 'emp'), { name: 'Emp', status: 'approved', role: 'employee', created: 1, favs: [] });
+  await setDoc(doc(d, 'users', 'adm'), { name: 'Adm', status: 'approved', role: 'admin', created: 1, favs: [] });
+  await setDoc(doc(d, 'scans', 'a'.repeat(64)), { json: '{}', at: 1, by: 'adm' });
+  await setDoc(doc(d, 'threads', 'ch1'), { by: 'emp', lastBy: 'emp', members: ['emp', 'adm'], names: {}, chat: 'dm', msgs: Array.from({ length: 200 }, (_, i) => ({ by: 'emp', name: 'E', text: 'm' + i, at: i })), updated: 1, readAt: {}, done: false });
+});
+const F554 = await (async () => { let on = {}; await env.withSecurityRulesDisabled(async c => { on = ((await getDoc(doc(c.firestore(), 'meta', 'features'))).data() || {}).on || {}; }); return on; })();
+await check("before 5.54 is approved, an admin can't list all settings", assertFails(getDocs(collection(ADM, 'meta'))));
+await check('before 5.56 is approved, a chat stops at 200 messages', assertFails(updateDoc(doc(EMP, 'threads', 'ch1'), { msgs: Array.from({ length: 201 }, (_, i) => ({ by: 'emp', name: 'E', text: 'm' + i, at: i })), lastBy: 'emp', updated: 2 })));
+await check('the owner approves 5.54 and 5.56', assertSucceeds(setDoc(doc(OWN, 'meta', 'features'), { on: { ...F554, backupfull: true, chatall: true }, by: 'Owner', at: 4 })));
+await check('then an admin can list all settings for the backup', assertSucceeds(getDocs(collection(ADM, 'meta'))));
+await check('…and the scanner readings', assertSucceeds(getDocs(collection(ADM, 'scans'))));
+await check("…but an employee can't", assertFails(getDocs(collection(EMP, 'scans'))));
+await check('a chat keeps more than 200 messages', assertSucceeds(updateDoc(doc(EMP, 'threads', 'ch1'), { msgs: Array.from({ length: 201 }, (_, i) => ({ by: 'emp', name: 'E', text: 'm' + i, at: i })), lastBy: 'emp', updated: 2 })));
+await check('the oldest messages can move to earlier messages in the same step', assertSucceeds((async () => { const b = writeBatch(EMP);
+  b.set(doc(EMP, 'threadOld', 'ch1_1'), { thread: 'ch1', part: 1, members: ['emp', 'adm'], msgs: [{ by: 'emp', name: 'E', text: 'm0', at: 0 }], at: 3, by: 'emp' });
+  b.update(doc(EMP, 'threads', 'ch1'), { msgs: [{ by: 'emp', name: 'E', text: 'm1', at: 1 }], oldParts: 1, lastBy: 'emp', updated: 3 }); await b.commit(); })()));
+await check("…but a chat can't say it moved messages without saving them", assertFails(updateDoc(doc(EMP, 'threads', 'ch1'), { oldParts: 2, lastBy: 'emp', updated: 4 })));
+await check('the members can read the earlier messages', assertSucceeds(getDoc(doc(as('adm'), 'threadOld', 'ch1_1'))));
+await check("…someone who isn't in the chat can't", assertFails(getDoc(doc(as('ed2'), 'threadOld', 'ch1_1'))));
+await check("…and nobody can change or delete them", assertFails(updateDoc(doc(EMP, 'threadOld', 'ch1_1'), { msgs: [] })));
+await check("a non-member can't write earlier messages for someone else's chat", assertFails(setDoc(doc(PUB, 'threadOld', 'ch1_2'), { thread: 'ch1', part: 2, members: ['emp', 'adm'], msgs: [{ text: 'fake' }], at: 5, by: 'pub' })));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
