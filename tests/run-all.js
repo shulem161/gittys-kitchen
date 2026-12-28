@@ -945,10 +945,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*146 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 146));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*148 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 148));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 146, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 148, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -959,7 +959,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /145/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /147/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1869,6 +1869,40 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
       await A.evaluate(async () => { await db.collection('recipes').doc('r-croissants').update({rv: '', pub: true, kosherFrom: '', kosherPub: null, rvNote: '', rvNoteBy: '', priv: false, yoelyFrom: ''}); }); await A.goto(F + '#'); await A.waitForTimeout(600);
       await A.evaluate(async () => { for (const d of (await db.collection('drafts').where('uid', '==', me).get()).docs) if (JSON.stringify(d.data()).includes('typed but not saved')) await db.collection('drafts').doc(d.id).delete(); }); await A.waitForTimeout(300);
       ok('on the Edit page an admin sees the inbox and can move the recipe (never up into the approval steps), keeping what was typed', /Need to proofread/.test(label) && opts.length > 0 && !opts.some(o => /For approval|Ready to release/.test(o)) && r.rv !== 'proof' && r.log && r.log.moved && /testing the move/.test(r.log.reason) && r.typed === 'Croissants – typed but not saved' && !/Need to proofread/.test(r.label) && r.hash === '#edit-r-croissants', {label, opts, r}); }
+    // restore: put a backup back – missing and recycled recipes come back, a ticked changed recipe turns back, nothing is deleted
+    { const file = await A.evaluate(async () => { const base = {c: 'Cakes', s: [[1, '', ['1 cup flour']], [0, '', ['Mix.']]], pub: true, updated: 1, history: []};
+        for (const [id, t] of [['rs1', 'Restore Test One'], ['rs2', 'Restore Test Two'], ['rs3', 'Restore Test Three']]) await db.collection('recipes').doc(id).set(Object.assign({t}, base));
+        const {out} = await collectBackup(false, {textContent: ''});
+        await db.collection('recipes').doc('rs1').delete(); await db.collection('recipes').doc('rs2').update({deleted: true}); await db.collection('recipes').doc('rs3').update({t: 'Restore Test Three CHANGED', updated: 5});
+        await db.collection('recipes').doc('rs4').set(Object.assign({t: 'Made after the backup'}, base));
+        return JSON.stringify(out); });
+      const fp = require('path').join(require('os').tmpdir(), 'gk-restore-test.json'); require('fs').writeFileSync(fp, file);
+      await A.goto(F + '#restore'); await A.waitForTimeout(500); await A.setInputFiles('#rs-file', fp); await A.waitForSelector('#rs-go', {timeout: 20000});
+      const planTxt = await A.locator('#rs-plan').innerText(); const goOffFirst = await A.locator('#rs-go').isDisabled();
+      await A.click('#rs-safe'); await A.waitForSelector('#bk-save', {timeout: 20000});
+      await Promise.all([A.waitForEvent('download', {timeout: 20000}), A.click('#bk-save')]); await A.waitForTimeout(500);
+      await A.locator('.rs-ch summary').click(); await A.locator('[data-rsch="rs3"]').check();
+      await A.click('#rs-go'); await A.waitForFunction(() => /Done\./.test((document.getElementById('rs-out') || {}).innerText || ''), null, {timeout: 30000});
+      const r = await A.evaluate(async () => { const g = async id => { const d = await db.collection('recipes').doc(id).get(); return d.exists ? d.data() : null; };
+        const [a, b, c, d] = [await g('rs1'), await g('rs2'), await g('rs3'), await g('rs4')];
+        return {one: a && a.t, oneHist: a && (a.history || []).slice(-1)[0], two: b && !b.deleted, three: c && c.t, four: !!d, out: document.getElementById('rs-out').innerText}; });
+      await A.evaluate(async () => { for (const id of ['rs1', 'rs2', 'rs3', 'rs4']) await db.collection('recipes').doc(id).delete(); }); await A.waitForTimeout(400);
+      ok('putting a backup back: shows what is missing, needs a backup of now first, brings back deleted and recycled recipes, turns back a ticked one, deletes nothing', /Restore Test One/.test(planTxt) && /Restore Test Two/.test(planTxt) && goOffFirst && r.one === 'Restore Test One' && r.oneHist && r.oneHist.a === 'restored' && r.two && r.three === 'Restore Test Three' && r.four && /Done\./.test(r.out), {planTxt: planTxt.slice(0, 300), goOffFirst, r}); }
+    // signinserver: name/number/phone sign-in asks the private sign-in server; the app adds its own entries; unreachable → old way
+    { await A.route('https://signin.test/**', async route => { const b = JSON.parse(route.request().postData() || '{}');
+        if (b.id === 'name:down here') return route.abort();
+        const j = b.id === 'name:gitty test' ? (b.pw === 'right one' ? {email: 'gitty@example.com'} : {error: 'wrong'}) : b.id === 'no:77' ? {error: 'slow'} : {error: 'unknown'};
+        return route.fulfill({status: 200, contentType: 'application/json', headers: {'Access-Control-Allow-Origin': '*'}, body: JSON.stringify(j)}); });
+      const r = await A.evaluate(async () => { const keep = FEAT.signinserver, url = SIGNIN_URL; FEAT.signinserver = true; SIGNIN_URL = 'https://signin.test/';
+        const ok1 = await serverSignIn('name:gitty test', 'right one'), wrong = await serverSignIn('name:gitty test', 'nope'), slow = await serverSignIn('no:77', 'x'), unknown = await serverSignIn('name:someone new', 'x'), down = await serverSignIn('name:down here', 'x');
+        let wrongCode = ''; try { await viaServer(wrong, 'nope', 'gk/nameorpw'); } catch (e) { wrongCode = e.code; }
+        await writeSignin(); const mine = (await db.collection('signin').doc('name:' + nameKey(profile.name)).get()).data();
+        SIGNIN_URL = ''; const off = await serverSignIn('name:gitty test', 'right one');   // no server set up yet → the old way
+        FEAT.signinserver = keep; SIGNIN_URL = url;
+        await db.collection('signin').doc('name:' + nameKey(profile.name)).delete();
+        return {ok1, wrong, slow, unknown, down, wrongCode, mine: mine && {uid: mine.uid === me, email: mine.email === auth.currentUser.email}, off, slowMsg: errText({code: 'gk/slow'})}; });
+      await A.unroute('https://signin.test/**');
+      ok('sign-in by name/number/phone asks the private server (right → email, wrong → “wrong”, not set up or unreachable → the old way), and the app adds its own entry', r.ok1 && r.ok1.email === 'gitty@example.com' && r.wrong && r.wrong.wrong && r.slow && r.slow.slow && r.unknown === null && r.down === null && r.wrongCode === 'gk/nameorpw' && r.mine && r.mine.uid && r.mine.email && r.off === null && /Too many tries/.test(r.slowMsg), r); }
     // spellfix: only a spelling fix keeps a recipe where it is
     { const r = await A.evaluate(() => { const base = {t: 'Chocolate Cake', n: 'Bake well', s: [[1, '', ['2 cups flour', '1 cup sugar']], [0, '', ['Mix the flour and sugar.']]], rv: 'release'};
         const w = (ch) => Object.assign(JSON.parse(JSON.stringify(base)), ch);

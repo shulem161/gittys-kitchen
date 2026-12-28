@@ -1540,7 +1540,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.60";
+const WEB_VERSION = "5.62";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1641,6 +1641,8 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["signinserver","5.62","2026-12-28","Private sign-in with name, number or phone","Signing in with a name, member number or phone number now goes through Gitty's Kitchen's own small server, which checks the password privately – so nobody can copy the locked emails and guess passwords at home. Everyone signs in exactly as before. Works once the server is set up on Cloudflare; until then, and if it's ever unreachable, the old way is used. (The old public locks are removed later, with a separate step you approve.)", false],
+  ["restore","5.61","2026-12-28","Put a backup back","Settings → Full backup → “Put a backup back” (owner only): choose a backup file and see what's different from now. By default only what's missing comes back – recipes deleted since or in the recycle bin, and other deleted things; you can also tick recipes that changed to turn them back. A backup of how things are now must be saved first, nothing in the cookbook now is deleted, and anything that can't be put back is listed with the reason.", false],
   ["edmove","5.60","2026-12-28","Move a recipe to another inbox while editing","On the Edit recipe page, admins now see which inbox the recipe is in, with “⇄ Move to another inbox…” – the same as the Move button in the inboxes: choose where, write why, and it's kept in Activity. It can move a recipe back from For approval or Ready to release, but never up into them (that's what the approval steps are for). What you've typed in the editor stays.", false],
   ["folderaz","5.59","2026-12-28","Folders open in A–Z order","Every time you open a category (or a section of one), its recipes are in alphabetical order by name – the item numbers follow along in whatever order that gives. You can still pick another order with “Sort”; it lasts until you leave the folder.", false],
   ["searchhere","5.58","2026-12-28","Search inside the folder you're in","When you're in a category (or a section of one) and type in the search bar on top, it now searches only that folder – the bar says “Search in Cakes…”, and the results say where they're from, with “Search the whole cookbook” if you want everything. Clearing the search takes you back to the folder. In Search everywhere, a folder you picked stays picked while you type.", false],
@@ -1959,7 +1961,7 @@ function boot(){
       if(profile.status==="approved" && isPublic() && !recipesOnline) setRecipes(store("gk-recipes-pub")||[]);
       state = profile.status==="approved" ? "approved" : profile.status==="denied" ? "denied" : profile.status==="unverified" ? "unverified" : "pending";
       cacheProfile(); renderAcct();
-      if(state==="approved" && !wasRole){ syncMyEmail(); setTimeout(askLockPw, 5000); }
+      if(state==="approved" && !wasRole){ syncMyEmail(); setTimeout(askLockPw, 5000); setTimeout(writeSignin, 3000); }
       if(state==="approved") refreshViewWho();
       if(state==="approved") document.body.classList.toggle("gk-ac", feat("appcheck") && feat("appcheckon") && !!APPCHECK_KEY);
       if((isAdmin()||may("members")) && !unsubAll) watchMembers();
@@ -2183,10 +2185,36 @@ async function signInLocked(lock, pw){
 // with the password, the same way as the account number.
 const normPhone = v => { let d=String(v||"").replace(/\D/g,""); if(d.length===10) d="1"+d; return /^\d{10,15}$/.test(d) ? d : ""; };
 const fmtPhone = d => { d=String(d||""); return d.length===11 && d[0]==="1" ? `(${d.slice(1,4)}) ${d.slice(4,7)}-${d.slice(7)}` : d ? "+"+d : ""; };
+// signinserver: name, number and phone sign-in go through Gitty's Kitchen's own small server (tools/signin-worker.mjs on
+// Cloudflare). It looks the email up in a private list (“signin”, which the app can't read) and gives it back only when
+// the password is right – so nothing is left to copy and guess at home. Each person's entries are added by the app
+// when they use it. If the server can't be reached, or someone isn't in the list yet, the old way is used.
+let SIGNIN_URL = "";   // the Worker's address – set when it's made (see the Cloudflare steps)
+async function serverSignIn(id, pw){
+  if(!feat("signinserver") || !SIGNIN_URL) return null;
+  try{ const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(), 8000);
+    const r=await fetch(SIGNIN_URL, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id, pw}), signal:ctl.signal}); clearTimeout(tm);
+    const j=await r.json().catch(()=>({}));
+    return j.email ? {email:j.email} : j.error==="wrong" ? {wrong:true} : j.error==="slow" ? {slow:true} : j.error==="disabled" ? {wrong:true} : null;
+  }catch(e){ return null; }
+}
+async function viaServer(sv, pw, wrongCode){
+  if(sv.slow) throw {code:"gk/slow"};
+  if(sv.wrong) throw {code:wrongCode};
+  try{ await auth.signInWithEmailAndPassword(sv.email, pw); }
+  catch(e){ if(e && /invalid-credential|wrong-password|user-not-found/.test(e.code||"")) throw {code:wrongCode}; throw e; }
+  writeLocks(pw);
+}
+async function writeSignin(){
+  const u=auth&&auth.currentUser; if(!feat("signinserver") || !u || !u.email || !profile || profile.status!=="approved" || offline) return;
+  const ids=["name:"+nameKey(profile.name)]; if(profile.no) ids.push("no:"+profile.no); if(profile.phone && feat("phonesignin")) ids.push("phone:"+profile.phone);
+  for(const id of ids){ try{ await db.collection("signin").doc(id).set({uid:u.uid, email:u.email, at:Date.now()}); }catch(e){} }
+}
 async function signIn(name,pw){
   const raw=name.trim();
   if(/^[+()\d\s.\-]+$/.test(raw) && raw.replace(/\D/g,"").length>=10){   // a phone number (account numbers are shorter)
     const ph=normPhone(raw); if(!ph) throw {code:"gk/nophone"};
+    { const sv=await serverSignIn("phone:"+ph, pw); if(sv) return viaServer(sv, pw, "gk/lockpw"); }
     const d = await db.collection("phoneLocks").doc(ph).get();
     if(!d.exists || !d.data().lock) throw {code:"gk/nophone"};
     await signInLocked(d.data().lock, pw); writeLocks(pw); return;
@@ -2194,10 +2222,12 @@ async function signIn(name,pw){
   if(name.includes("@")){ await auth.signInWithEmailAndPassword(name.trim(), pw); writeLocks(pw); return; }
   const num = name.trim().replace(/^(#|no\.?\s*)/i,"");
   if(/^\d{1,7}$/.test(num)){
+    { const sv=await serverSignIn("no:"+num, pw); if(sv) return viaServer(sv, pw, "gk/lockpw"); }
     const d = await db.collection("numLocks").doc(num).get();
     if(!d.exists || !d.data().lock) throw {code:"gk/nonum"};
     await signInLocked(d.data().lock, pw); writeLocks(pw); return;
   }
+  { const sv=await serverSignIn("name:"+nameKey(name), pw); if(sv) return viaServer(sv, pw, "gk/nameorpw"); }
   const n = await db.collection("names").doc(nameKey(name)).get();
   if(!n.exists) throw {code:"gk/noname"};
   if(!n.data().email && n.data().lock){ await signInLocked(n.data().lock, pw); writeLocks(pw); return; }
@@ -2484,6 +2514,7 @@ function errText(e){
   if(c==="gk/emailtaken") return "That email already has a profile. Sign in with it, or tap “Forgot your password?”.";
   if(c==="gk/nophone") return "That phone number can't sign in yet. Sign in with your email, name or account number, and check the phone number is on your profile (Account settings).";
   if(c==="gk/nonum") return "That account number can't sign in yet. Sign in once with your email or name – after that your number works too.";
+  if(c==="gk/slow") return "Too many tries just now. Wait a few minutes, then try again – or sign in with your email.";
   if(c==="gk/lockpw") return "The password isn't right. If you changed it lately, sign in once with your email, then your name and number work again.";
   if(c==="gk/useemail") return "This profile signs in with its email. Type your email instead of your name.";
   if(c==="gk/nameorpw") return "That password isn't right. If you added an email to your profile, sign in with the email.";
@@ -7360,21 +7391,108 @@ function backupMissingList(out){
   const el=document.getElementById("bk-missing"); if(!el) return;
   el.innerHTML=`<div class="bk-missing"><b>Not in this file:</b><ul>${(out.missing||[]).map(m=>`<li>${esc(m)}</li>`).join("")}</ul></div>`;
 }
+async function collectBackup(photos, st){
+  const out={app:"Gitty's Kitchen", version:WEB_VERSION, made:new Date().toISOString(), by:myName(), collections:{}, skipped:[]};
+  for(const c of BACKUP_COLS){ if(!photos && (c==="photos"||c==="cards"||c==="scans")){ out.skipped.push(c+" (photos left out)"); continue; }
+    st.textContent=`Reading ${c}…`;
+    try{ const q=await db.collection(c).get(); out.collections[c]={}; q.docs.forEach(d=>{ let x=d.data(); if(c==="names" && x && x.lock){ x=Object.assign({}, x); delete x.lock; } out.collections[c][d.id]=x; }); }
+    catch(e){ out.skipped.push(c); } }
+  if(feat("backupfull")) await backupFill(out, st);
+  return {out, n:Object.values(out.collections).reduce((a,v)=>a+Object.keys(v).length,0)};
+}
+// restore: “Put a backup back” (the owner only). Choose a backup file → see what's different from now → by default
+// only what's MISSING comes back (deleted since, or in the recycle bin); you can also tick recipes to turn back to
+// their version in the file. Nothing that exists now is deleted. A fresh backup of now must be saved first. Restoring
+// writes each item on its own, so if the connection drops, running it again simply carries on. Anything the database
+// doesn't allow back (for example a member whose sign-in account is gone) is listed – nothing fails silently.
+const RESTORE_SKIP=["names","numLocks","phoneLocks","resets","drafts","bells","quiet","notify"];   // sign-in and personal settings: made again by each person
+const RESTORE_WHY={names:"sign-in names – made again when each person signs in", numLocks:"sign-in locks – made again at sign-in", phoneLocks:"sign-in locks – made again at sign-in",
+  resets:"one-time codes – never brought back", drafts:"drafts belong to each person", bells:"each person's alert settings", quiet:"each person's quiet times", notify:"each person's alert settings"};
+const mayRestore = () => feat("restore") && realOwner() && recipesOnline && !offline && db;
+const sameJSON = (a,b) => { const n=o=>JSON.stringify(o, Object.keys(o||{}).sort()); try{ return n(a)===n(b); }catch(e){ return false; } };
+function restorePage(){
+  let FILE=null, PLAN=null, SAFE=false;
+  app.innerHTML=`<section class="wrap tools-page"><div class="section-head" style="margin-top:28px"><h2>♻ Put a backup back</h2><p>Bring back recipes and other things from a backup file</p></div>
+    <div class="panel-a"><h3>1. Choose the backup file</h3><p class="hint">A file you downloaded from Full backup (gittys-kitchen-backup-….json).</p>
+      <input type="file" id="rs-file" accept=".json,application/json"> <span id="rs-fst" class="hint"></span></div>
+    <div id="rs-plan"></div></section>`;
+  const planEl=document.getElementById("rs-plan");
+  document.getElementById("rs-file").onchange=async e=>{ const f=e.target.files[0], fst=document.getElementById("rs-fst"); if(!f) return;
+    fst.textContent="Reading the file…";
+    try{ FILE=JSON.parse(await f.text()); }catch(x){ fst.textContent="That isn't a backup file (it can't be read)."; return; }
+    if(!FILE || FILE.app!=="Gitty's Kitchen" || !FILE.collections){ fst.textContent="That isn't a Gitty's Kitchen backup file."; FILE=null; return; }
+    fst.textContent=`Backup from ${new Date(FILE.made).toLocaleString()} by ${FILE.by||"?"} (version ${FILE.version||"?"}). Comparing with now…`;
+    try{ PLAN=await restoreCompare(FILE, fst); }catch(x){ fst.textContent="Couldn't compare with the cookbook now. Check your connection and choose the file again."; return; }
+    fst.textContent=`Backup from ${new Date(FILE.made).toLocaleString()} by ${FILE.by||"?"} (version ${FILE.version||"?"}).`; draw(); };
+  const draw=()=>{ const P=PLAN, miss=P.missing.length, ch=P.changed;
+    const byCol={}; P.missing.forEach(m=>byCol[m.c]=(byCol[m.c]||0)+1);
+    planEl.innerHTML=`<div class="panel-a"><h3>2. What's different from now</h3>
+      ${miss?`<p><b>${miss}</b> ${miss===1?"thing is":"things are"} in the backup but not in the cookbook now (deleted since, or in the recycle bin):</p><ul class="rs-cols">${Object.entries(byCol).map(([c,k])=>`<li>${esc(RESTORE_NAMES[c]||c)}: ${k}</li>`).join("")}</ul>
+        ${P.missing.filter(m=>m.c==="recipes").length?`<p class="hint">Recipes: ${P.missing.filter(m=>m.c==="recipes").slice(0,12).map(m=>esc(String(m.data.t||m.id).replace(/^Untitled: /,""))).join(", ")}${P.missing.filter(m=>m.c==="recipes").length>12?"…":""}</p>`:""}`
+        :`<p>Nothing is missing – everything in the backup is still in the cookbook.</p>`}
+      ${ch.length?`<details class="rs-ch"><summary>${ch.length} ${ch.length===1?"recipe was":"recipes were"} changed since the backup – tick any to turn back to the backup's version</summary>
+        <p><button type="button" class="btn sm" id="rs-all">Tick all</button> <button type="button" class="btn sm" id="rs-none">Untick all</button></p>
+        <ul class="rs-list">${ch.map(r=>`<li><label><input type="checkbox" data-rsch="${esc(r.id)}"> ${esc(String(r.data.t||r.id).replace(/^Untitled: /,""))} <span class="hint">${codeOf(r.data)?esc(codeOf(r.data))+" · ":""}now changed ${fmtDate(r.nowAt)}${r.nowAt>Date.parse(FILE.made)?"":" "}</span></label></li>`).join("")}</ul></details>`:""}
+      ${P.skipped.length?`<p class="hint"><b>Not brought back from a file:</b> ${P.skipped.map(esc).join("; ")}.</p>`:""}</div>
+      <div class="panel-a"><h3>3. First, save a backup of how things are now</h3><p class="hint">So you can always go back to today. Putting the backup back stays off until this is saved.</p>
+        <p><button type="button" class="btn" id="rs-safe">⬇ Save a backup of now</button> <span id="rs-sst" class="hint">${SAFE?"✓ Saved":""}</span></p></div>
+      <div class="panel-a"><h3>4. Put it back</h3><p class="hint">Nothing that's in the cookbook now gets deleted. Each restored recipe says “Restored from the backup of ${esc(new Date(FILE.made).toLocaleDateString())}” in its history.</p>
+        <p><button type="button" class="btn solid" id="rs-go" ${SAFE?"":"disabled"}>♻ Bring back ${miss} missing${ch.length?" + the ticked recipes":""}</button></p><div id="rs-out"></div></div>`;
+    const ticks=()=>[...planEl.querySelectorAll("[data-rsch]:checked")].map(x=>x.dataset.rsch);
+    const ra=document.getElementById("rs-all"), rn=document.getElementById("rs-none");
+    if(ra) ra.onclick=()=>planEl.querySelectorAll("[data-rsch]").forEach(x=>x.checked=true); if(rn) rn.onclick=()=>planEl.querySelectorAll("[data-rsch]").forEach(x=>x.checked=false);
+    document.getElementById("rs-safe").onclick=async e=>{ const b=e.target, sst=document.getElementById("rs-sst"); b.disabled=true;
+      try{ const {out, n}=await collectBackup(true, sst);
+        backupReady(out, n, true, sst);
+        const sv=document.getElementById("bk-save"); if(sv) sv.addEventListener("click", ()=>{ SAFE=true; setTimeout(()=>{ const g=document.getElementById("rs-go"); if(g) g.disabled=false; const t=document.getElementById("rs-sst"); if(t) t.insertAdjacentHTML("beforeend", " ✓ Saved"); }, 300); });
+      }catch(x){ b.disabled=false; sst.textContent="Couldn't make the backup. Check your connection."; } };
+    document.getElementById("rs-go").onclick=async e=>{ if(!SAFE) return; const b=e.target; b.disabled=true; const out=document.getElementById("rs-out");
+      const res=await restoreRun(FILE, PLAN, ticks(), out);
+      out.innerHTML=`<p><b>Done.</b> ${res.ok} brought back${res.fail.length?`, ${res.fail.length} couldn't be:`:"."}</p>${res.fail.length?`<ul class="rs-cols">${res.fail.slice(0,40).map(f=>`<li>${esc(RESTORE_NAMES[f.c]||f.c)} – ${esc(f.what)}: ${esc(f.why)}</li>`).join("")}</ul>${res.fail.length>40?`<p class="hint">…and ${res.fail.length-40} more.</p>`:""}`:""}
+        <p class="hint">Running it again is safe – it only brings back what's still missing.</p>`;
+      toast(`Brought back ${res.ok}`); };
+  };
+}
+const RESTORE_NAMES={recipes:"Recipes", users:"Members", menus:"Menus", plans:"Meal plans", submissions:"Recipes waiting in the inboxes", photos:"Photos", cards:"Recipe-card photos", scans:"Scanner readings",
+  threads:"Team messages", threadOld:"Earlier team messages", feedback:"Suggestions & comments", requests:"Recipe requests", meta:"App settings", activity:"Activity", ratings:"Likes & dislikes", nutrition:"Calories"};
+async function restoreCompare(F, st){
+  const missing=[], changed=[], skipped=[];
+  for(const [c, docs] of Object.entries(F.collections)){
+    if(RESTORE_SKIP.includes(c)){ if(Object.keys(docs).length) skipped.push(RESTORE_WHY[c]||c); continue; }
+    st.textContent=`Comparing ${RESTORE_NAMES[c]||c}…`;
+    let now=null; try{ const q=await db.collection(c).get(); now={}; q.docs.forEach(d=>now[d.id]=d.data()); }catch(e){ now=null; }
+    for(const [id, data] of Object.entries(docs)){
+      let cur = now ? now[id] : undefined;
+      if(!now){ try{ const d=await db.collection(c).doc(id).get(); cur=d.exists?d.data():undefined; }catch(e){ cur=null; } }
+      if(cur===null) continue;   // can't read it: leave it alone
+      if(cur===undefined || (c==="recipes" && cur.deleted && !data.deleted)) missing.push({c, id, data});
+      else if(c==="recipes" && !sameJSON(cur, data)) changed.push({id, data, nowAt:+cur.updated||0});
+    }
+  }
+  return {missing, changed:changed.sort((a,b)=>String(a.data.t||"").localeCompare(String(b.data.t||""))), skipped};
+}
+async function restoreRun(F, P, tickIds, el){
+  const stamp=Date.now(), label=new Date(F.made).toLocaleDateString(), jobs=[...P.missing, ...P.changed.filter(r=>tickIds.includes(r.id)).map(r=>({c:"recipes", id:r.id, data:r.data}))];
+  let ok=0; const fail=[];
+  for(let i=0;i<jobs.length;i++){ const j=jobs[i]; if(el && i%10===0) el.innerHTML=`<p class="hint">Putting back ${i+1} of ${jobs.length}…</p>`;
+    let data=j.data;
+    if(j.c==="recipes") data=Object.assign({}, data, {updated:stamp, restoredFrom:F.made, history:[...(data.history||[]), {a:"restored", by:myName(), at:stamp, from:label}].slice(-logKeep(12))});
+    try{ await db.collection(j.c).doc(j.id).set(data); ok++; }
+    catch(e){ const code=String((e&&e.code)||"").replace(/^firestore\//,"");
+      fail.push({c:j.c, what:String(data.t||data.name||j.id).replace(/^Untitled: /,"").slice(0,60), why: code==="permission-denied" ? (j.c==="users" ? "the database doesn't allow this – they sign up again, and you link them to their old profile" : "the database doesn't allow putting this back") : "couldn't be saved (connection?)"}); }
+  }
+  return {ok, fail};
+}
 function backupPage(){
   app.innerHTML=`<section class="wrap tools-page"><div class="section-head" style="margin-top:28px"><h2>💾 Full backup</h2><p>Download everything in the cookbook as one file onto this device</p></div>
     <div class="panel-a"><p>The file has every recipe (published, hidden and removed), recipes waiting in the inboxes, members and their settings, menus, team messages, activity and the app settings. It's saved only on this device – keep it somewhere safe, because it has your family's and members' details.</p>
       <label class="tog"><input type="checkbox" id="bk-photos" checked> <span>Include photos <span class="hint">(makes the file much bigger)</span></span></label>
       <p style="margin-top:12px"><button type="button" class="btn solid" id="bk-go">⬇ Download the backup</button> <span id="bk-st" class="hint"></span></p>
-      <p class="hint">The app itself (its code) is kept safe on GitHub, so this file is all you need to bring the data back.</p><div id="bk-missing"></div></div></section>`;
+      <p class="hint">The app itself (its code) is kept safe on GitHub, so this file is all you need to bring the data back.</p><div id="bk-missing"></div></div>
+    ${mayRestore()?`<div class="panel-a"><h3>♻ Put a backup back</h3><p class="hint">Bring back recipes and other things from a backup file. Nothing that's in the cookbook now gets deleted.</p><p><a class="btn" href="#restore">Choose a backup file…</a></p></div>`:""}</section>`;
   document.getElementById("bk-go").onclick=async()=>{
     const st=document.getElementById("bk-st"), btn=document.getElementById("bk-go"), photos=document.getElementById("bk-photos").checked; btn.disabled=true;
-    const out={app:"Gitty's Kitchen", version:WEB_VERSION, made:new Date().toISOString(), by:myName(), collections:{}, skipped:[]};
-    for(const c of BACKUP_COLS){ if(!photos && (c==="photos"||c==="cards"||c==="scans")){ out.skipped.push(c+" (photos left out)"); continue; }
-      st.textContent=`Reading ${c}…`;
-      try{ const q=await db.collection(c).get(); out.collections[c]={}; q.docs.forEach(d=>{ let x=d.data(); if(c==="names" && x && x.lock){ x=Object.assign({}, x); delete x.lock; } out.collections[c][d.id]=x; }); }
-      catch(e){ out.skipped.push(c); } }
-    if(feat("backupfull")) await backupFill(out, st);
-    const n=Object.values(out.collections).reduce((a,v)=>a+Object.keys(v).length,0);
+    const {out, n}=await collectBackup(photos, st);
     if(feat("backupfull")) backupMissingList(out);
     if(feat("backupapp")){ btn.disabled=false; return backupReady(out, n, photos, st); }
     const blob=new Blob([JSON.stringify(out)], {type:"application/json"}), a=document.createElement("a");
@@ -10224,6 +10342,7 @@ function routePage(){
   if(h==="dupes" && (isAdmin()||may("del"))){ q.value=""; dupesPage(); window.scrollTo(0,0); return; }
   if(h==="viewas" && (canViewAs()||viewingAs())){ q.value=""; viewAsPage(); window.scrollTo(0,0); return; }
   if(h==="backup" && isAdmin() && feat("backup") && !offline){ q.value=""; backupPage(); window.scrollTo(0,0); return; }
+  if(h==="restore" && mayRestore()){ q.value=""; restorePage(); window.scrollTo(0,0); return; }
   if(h==="employees" && isAdmin()){ q.value=""; employeesPage(); window.scrollTo(0,0); return; }
   if(isPublic() && ((/^(new|edit-|review)/.test(h) && !can("suggest")) || (/^scan/.test(h) && !(can("ai")&&can("suggest"))) || (h==="menu" && !can("ai")) || (h==="requests" && !can("requests")) || (/^feedback/.test(h) && !can("feedback")))){
     q.value=""; toast("That isn't available in your portal."); history.replaceState(null,"",location.pathname+location.search); home(); return; }

@@ -159,6 +159,14 @@ service cloud.firestore {
       return exists(d) && uid in get(d).data.get('uids', []);
     }
     // 5.46 securerules: tighter rules once the owner approves that update (meta/features.on.securerules)
+    function signinMine(id) {
+      let p = id.split(':');
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return p.size() == 2 && u.get('status', '') == 'approved'
+        && ((p[0] == 'name' && get(/databases/$(database)/documents/names/$(p[1])).data.uid == request.auth.uid)
+          || (p[0] == 'no' && string(u.get('no', '')) == p[1])
+          || (p[0] == 'phone' && u.get('phone', '') == p[1]));
+    }
     function featOn(k) {
       let f = /databases/$(database)/documents/meta/features;
       return exists(f) && get(f).data.get('on', {}).get(k, false) != false;
@@ -763,6 +771,18 @@ service cloud.firestore {
     }
 
     // Team messages: only employees and admins, and only the people in the conversation.
+    // 5.62 signinserver: the private sign-in list. Nobody can read it from the app – only the sign-in server (its own
+    // read-only key). Each person writes their own entries: their name, their member number and their phone, each
+    // pointing to their own account and the email they're signed in with.
+    match /signin/{id} {
+      allow read: if false;
+      allow create, update: if signedIn() && featOn('signinserver')
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && signinMine(id);
+      allow delete: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+    }
     // 5.56 chatall: a chat's earlier messages, moved out when the chat gets close to the 1 MB size limit. Kept for good.
     match /threadOld/{id} {
       allow read: if isAdmin() || (isTeam() && request.auth.uid in resource.data.members);

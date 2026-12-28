@@ -845,6 +845,31 @@ await check("…someone who isn't in the chat can't", assertFails(getDoc(doc(as(
 await check("…and nobody can change or delete them", assertFails(updateDoc(doc(EMP, 'threadOld', 'ch1_1'), { msgs: [] })));
 await check("a non-member can't write earlier messages for someone else's chat", assertFails(setDoc(doc(PUB, 'threadOld', 'ch1_2'), { thread: 'ch1', part: 2, members: ['emp', 'adm'], msgs: [{ text: 'fake' }], at: 5, by: 'pub' })));
 
+// 5.62 signinserver: the private sign-in list
+await env.withSecurityRulesDisabled(async c => {
+  const d = c.firestore();
+  await setDoc(doc(d, 'users', 'sgn'), { name: 'Sign Test', status: 'approved', role: 'public', created: 1, favs: [], no: 77, phone: '18455550000' });
+  await setDoc(doc(d, 'names', 'sign test'), { uid: 'sgn', email: '' });
+  await setDoc(doc(d, 'users', 'sgn2'), { name: 'Other Person', status: 'approved', role: 'public', created: 1, favs: [], no: 78 });
+  await setDoc(doc(d, 'names', 'other person'), { uid: 'sgn2', email: '' });
+});
+const SG = env.authenticatedContext('sgn', { email: 'sign@example.com' }).firestore(), SG2 = env.authenticatedContext('sgn2', { email: 'other@example.com' }).firestore();
+const F562 = await (async () => { let on = {}; await env.withSecurityRulesDisabled(async c => { on = ((await getDoc(doc(c.firestore(), 'meta', 'features'))).data() || {}).on || {}; }); return on; })();
+await check("before 5.62 is approved, nobody writes the sign-in list", assertFails(setDoc(doc(SG, 'signin', 'name:sign test'), { uid: 'sgn', email: 'sign@example.com', at: 1 })));
+await check('the owner approves 5.62', assertSucceeds(setDoc(doc(OWN, 'meta', 'features'), { on: { ...F562, signinserver: true }, by: 'Owner', at: 5 })));
+await check('a member adds their own name to the sign-in list', assertSucceeds(setDoc(doc(SG, 'signin', 'name:sign test'), { uid: 'sgn', email: 'sign@example.com', at: 1 })));
+await check('…their own member number', assertSucceeds(setDoc(doc(SG, 'signin', 'no:77'), { uid: 'sgn', email: 'sign@example.com', at: 1 })));
+await check('…and their own phone', assertSucceeds(setDoc(doc(SG, 'signin', 'phone:18455550000'), { uid: 'sgn', email: 'sign@example.com', at: 1 })));
+await check("…but not with an email that isn't theirs", assertFails(setDoc(doc(SG, 'signin', 'name:sign test'), { uid: 'sgn', email: 'evil@example.com', at: 2 })));
+await check("…nor someone else's name", assertFails(setDoc(doc(SG, 'signin', 'name:other person'), { uid: 'sgn', email: 'sign@example.com', at: 1 })));
+await check("…nor someone else's number", assertFails(setDoc(doc(SG, 'signin', 'no:78'), { uid: 'sgn', email: 'sign@example.com', at: 1 })));
+await check("…nor point someone else's entry at their account", assertFails(setDoc(doc(SG2, 'signin', 'name:sign test'), { uid: 'sgn2', email: 'other@example.com', at: 3 })));
+await check("nobody can read the sign-in list from the app – not the member", assertFails(getDoc(doc(SG, 'signin', 'name:sign test'))));
+await check("…not someone signed out", assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'signin', 'name:sign test'))));
+await check("…not even the owner", assertFails(getDoc(doc(OWN, 'signin', 'name:sign test'))));
+await check("…and nobody can list it", assertFails(getDocs(collection(OWN, 'signin'))));
+await check('a member can remove their own entry', assertSucceeds(deleteDoc(doc(SG, 'signin', 'no:77'))));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 console.log(`::notice::Rule checks: ${pass} passed, ${fail} failed`);
