@@ -944,10 +944,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*142 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 142));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*143 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 143));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 142, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 143, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -958,7 +958,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /141/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /142/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1814,6 +1814,21 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         await loadEarlier([Object.assign({id}, d)]); const earlier = (EARLIER[id] || []).length;
         FEAT.chatall = keep[0]; CHAT_MAX = keep[2]; CHAT_KEEP = keep[3]; return {kept: all.length, first: all[0], last: all[all.length - 1], parts: d.oldParts, inChat: d.msgs.length, earlier, oldMembers: old.exists && old.data().members.join()}; });
       ok('a team chat keeps every message: past the size limit the oldest move to “earlier messages”, none dropped', r.kept === 261 && r.first === 'message 0' && r.last === 'the newest' && r.parts === 1 && r.inChat < 261 && r.earlier === 261 - r.inChat && r.oldMembers, r); }
+    // tagperson: tag a team member on a suggestion, and on a chat message
+    { await A.evaluate(async () => { await db.collection('feedback').doc('f-tagtest').set({uid: 'someone', byName: 'Gitty Test', kind: 'idea', text: 'Something does not make sense with the three parts', recipeId: '', recipeTitle: 'Kokosh Cake', status: 'new', reply: '', created: Date.now()}); });
+      await A.goto(F + '#inbox'); await A.waitForTimeout(700);
+      const li = A.locator('.fb-item[data-id="f-tagtest"]'); await li.locator('[data-fbtag]').click(); await A.waitForTimeout(200);
+      const who = await li.locator('#tag-who option').nth(1).getAttribute('value'); await li.locator('#tag-who').selectOption(who); await li.locator('#tag-note').fill('Can you look at this?');
+      await li.locator('.tag-box [type=submit]').click(); await A.waitForTimeout(900);
+      const r = await A.evaluate(async who => { const d = (await db.collection('threads').doc(chatId(who)).get()); const m = d.exists ? d.data().msgs.slice(-1)[0] : null; return {who, text: m && m.text, tag: m && m.tag, members: d.exists && d.data().members}; }, who);
+      await A.goto(F + '#chat-' + who).catch(() => {}); await A.waitForTimeout(600);
+      const shown = await A.evaluate(() => (document.querySelector('.chat-tag') || {}).innerText || '');
+      const tagBtn = A.locator('[data-tagmsg]').last(); let r2 = null;
+      if (await tagBtn.count()) { await tagBtn.click(); await A.waitForTimeout(200); const host = A.locator('.chat-msgs li').last().locator('.tag-host');
+        const who2 = await host.locator('#tag-who option').nth(2).getAttribute('value').catch(() => null) || who; await host.locator('#tag-who').selectOption(who2); await host.locator('.tag-box [type=submit]').click(); await A.waitForTimeout(900);
+        r2 = await A.evaluate(async w => { const d = await db.collection('threads').doc(chatId(w)).get(); const m = d.exists ? d.data().msgs.slice(-1)[0] : null; return m && m.tag ? Object.assign({__w: w}, m.tag) : null; }, who2); }
+      await A.evaluate(async ws => { await db.collection('feedback').doc('f-tagtest').delete(); for (const w of ws) await db.collection('threads').doc(chatId(w)).delete().catch(() => {}); }, [...new Set([who, r2 && r2.__w].filter(Boolean))]); await A.waitForTimeout(500);
+      ok('you can tag a team member on a suggestion and on a chat message; it arrives in their chat with the text shown', r.text === 'Can you look at this?' && r.tag && r.tag.kind === 'feedback' && /three parts/.test(r.tag.text) && r.members.includes(who) && /three parts/.test(shown) && r2 && r2.kind === 'msg', {r, shown: shown.slice(0, 120), r2}); }
     // spellfix: only a spelling fix keeps a recipe where it is
     { const r = await A.evaluate(() => { const base = {t: 'Chocolate Cake', n: 'Bake well', s: [[1, '', ['2 cups flour', '1 cup sugar']], [0, '', ['Mix the flour and sugar.']]], rv: 'release'};
         const w = (ch) => Object.assign(JSON.parse(JSON.stringify(base)), ch);
@@ -2180,7 +2195,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('…and taken off again', !/paper towels/.test((await PU.locator('.glist').allInnerTexts()).join(' ')));
     { await A.goto(F + '#grocery'); await A.waitForTimeout(300); await A.fill('#g-item', 'dish soap'); await A.click('#g-iadd'); await A.waitForTimeout(300);
       const x = A.locator('.g-rec', {hasText: 'dish soap'}).locator('[data-gxrm]'); await x.click(); await A.waitForTimeout(150);
-      const asked = /Take it off the list\?/.test(await A.locator('.g-rec', {hasText: 'dish soap'}).innerText());
+      let asked = false; for (let k = 0; k < 3 && !asked; k++) { try { await A.locator('.g-rec', {hasText: 'dish soap'}).getByText('Take it off the list?').waitFor({timeout: 2500}); asked = true; } catch (e) { await x.click({timeout: 5000}).catch(() => {}); } }   // the list can still be redrawing after the add
       try { await A.locator('[data-gno]').click({timeout: 8000}); } catch (e) { await x.click({timeout: 8000}); await A.waitForTimeout(200); await A.locator('[data-gno]').click({timeout: 8000}); }   // the list can redraw while it asks
       await A.waitForTimeout(150);
       const kept = (await A.locator('.g-rec', {hasText: 'dish soap'}).locator('[data-gxrm]').count()) === 1;

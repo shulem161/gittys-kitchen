@@ -128,6 +128,7 @@ body.in-pane .updbar,body.in-pane .pvbar{display:none!important}
 .lockask-card{max-height:calc(100vh - 32px);overflow:auto}.la-tips{margin:2px 0 10px 18px;padding:0}.la-tips li{margin:2px 0}
 .rmcat-row{margin:-6px 0 14px}.rmcat-box{margin:0 0 16px}.rmcat-box h3{margin:0 0 8px}
 .bk-missing{margin-top:14px;padding:10px 14px;border-radius:10px;background:var(--soft,#f3f5f8)}.bk-missing ul{margin:6px 0 0 18px;padding:0}.bk-missing li{margin:3px 0}
+.chat-tag{border-left:3px solid var(--accent);padding:4px 0 4px 10px;margin:2px 0 6px;display:grid;gap:3px}.tag-box{display:grid;gap:8px;margin-top:10px}.tag-box select,.tag-box input{width:100%}
 .upd-lvls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.upd-lvls .chip{border:1px solid var(--line,#ddd);background:transparent;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:inherit}.upd-lvls .chip.on{background:var(--accent,#2C5A9E);border-color:transparent;color:#fff}.lvl-pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:4px}.lvl-all{background:#E3F2E8;color:#1E6B3A}.lvl-team{background:#E6EEF9;color:#2C5A9E}.lvl-admin{background:#FBEFD9;color:#8A5A00}
 .rl-cancel{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 body.gk-ac .grecaptcha-badge{visibility:hidden}.recap-note{font-size:12px;margin:-4px 0 8px}
@@ -1539,7 +1540,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.56";
+const WEB_VERSION = "5.57";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1640,6 +1641,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["tagperson","5.57","2026-12-28","Tag someone","On a suggestion or comment in Inboxes, tap “🏷 Tag someone”; on any message in Team messages, tap “🏷 Tag”. Choose a person on the team and add a note if you like – they get it in their Team chat with you, with the suggestion or message shown, and an alert, so they can see it and answer.", false],
   ["chatall","5.56","2026-12-28","Team chats keep every message","A team chat used to keep only its last 200 messages – the oldest one was dropped each time a new one came. Now every message is kept, however long the chat gets.", false],
   ["spellmeaning","5.55","2026-12-28","Spelling fixes that change the meaning go to proofreading","A recipe edit that only fixes spelling doesn't send it back to proofreading. But some one- or two-letter changes change the recipe: tsp → tbsp, oz → lb, covered → uncovered, salted → unsalted, with → without. These now always count as real changes and go through proofreading.", false],
   ["backupfull","5.54","2026-12-28","A complete backup","Full backup now also has the member names, alert settings, the app's settings, scanner readings and your own drafts – before, these were left out without saying so. Anything still not in the file is listed on the screen under the download button (for example sign-in locks and one-time reset codes, which are left out on purpose).", false],
@@ -5550,6 +5552,25 @@ function chatListPage(){
   </section>`;
   app.querySelectorAll("[data-mark]").forEach(b=>b.onclick=async()=>{ const t=THREADS.find(x=>x.id===b.dataset.mark); if(!t) return; await markThread(t, b.dataset.unread==="1"); const y=window.scrollY; chatListPage(); window.scrollTo(0,y); });
 }
+// tagperson: tag a team member on a suggestion/comment or on one chat message. They get it in their own Team chat
+// with you – the suggestion or message shown in a card, plus an optional note – and an alert, so they can see it and answer.
+function tagBox(host, tag, done){
+  const people=TEAM.filter(x=>x.uid && x.uid!==me).sort((a,b)=>byName(a.name||"", b.name||""));
+  if(!people.length){ toast("There's nobody on the team to tag yet"); return; }
+  host.innerHTML=`<form class="tag-box"><label class="hint" for="tag-who">Tag someone – they'll see this in their Team messages</label>
+    <select id="tag-who"><option value="">Choose a person…</option>${people.map(x=>`<option value="${esc(x.uid)}">${esc(x.name||"Someone")}</option>`).join("")}</select>
+    <input id="tag-note" maxlength="500" placeholder="Add a note (optional), like “Can you look at this?”">
+    <div class="fb-row"><button type="submit" class="btn solid">🏷 Tag</button><button type="button" class="btn" id="tag-no">Cancel</button></div></form>`;
+  host.hidden=false;
+  host.querySelector("#tag-no").onclick=()=>{ host.innerHTML=""; host.hidden=true; };
+  host.querySelector("form").onsubmit=async e=>{ e.preventDefault(); const uid=host.querySelector("#tag-who").value; if(!uid){ toast("Choose who to tag"); return; }
+    const note=host.querySelector("#tag-note").value.trim(), b=e.target.querySelector("[type=submit]"); b.disabled=true;
+    try{ await sendChat(uid, note, {tag}); toast(`Tagged ${(TEAM.find(x=>x.uid===uid)||{}).name||""} – it's in your chat with them`); host.innerHTML=""; host.hidden=true; if(done) done(); }
+    catch(x){ b.disabled=false; toast("Couldn't tag. Check your connection."); } };
+  host.querySelector("#tag-who").focus();
+}
+const tagCard = tg => !tg ? "" : `<div class="chat-tag"><span class="hint">🏷 ${tg.kind==="feedback" ? `${esc(tg.label||"Suggestion")} from ${esc(tg.from||"a member")}${tg.title?` · ${esc(tg.title)}`:""}` : `Message from ${esc(tg.from||"someone")}${tg.where?` in ${esc(tg.where)}`:""}`} · ${fmtDate(tg.at)}</span>
+  <div>${chatLink(String(tg.text||""))}</div>${tg.reply?`<div class="hint">Reply so far: ${esc(tg.reply)}</div>`:""}${tg.kind==="feedback" && may("inbox") ? `<a class="link" href="#inbox">Open in Suggestions</a>` : ""}${tg.rid ? ` <a class="link" href="#${esc(tg.rid)}">Open the recipe</a>` : ""}</div>`;
 let chatReply = null, chatRef = null;
 function chatPage(key){
   const id=chatId(key), t=THREADS.find(x=>x.id===id), msgs=chatMsgs(key);
@@ -5561,8 +5582,8 @@ function chatPage(key){
     <div class="chat-head"><span class="chat-av">${key==="team"?"👥":key==="admins"?"⭐":esc((chatName(key)[0]||"?").toUpperCase())}</span><h3>${esc(chatName(key))}</h3></div>
     ${feat("chatall") && chatThreads(key).some(t=>t.oldParts && !EARLIER[t.id]) ? `<p class="chat-earlier"><button type="button" class="btn sm" id="chat-earlier">⬆ Show earlier messages</button></p>` : ""}
     <ul class="chat-msgs" id="chat-msgs">${msgs.length?msgs.map((m,i)=>`<li class="${m.by===me?"me":""}" data-at="${esc(String(m.at))}">
-      <div class="tm-bub">${key==="team"||key==="admins"?(m.by===me?"":`<b class="chat-from">${esc(m.name||"")}</b>`):""}${quote(m.re)}${refCard(m.ref)}${m.text?`<div>${chatLink(m.text)}</div>`:""}</div>
-      <span class="hint">${fmtWhen(m.at)} · <button type="button" class="link" data-reply="${i}">↩ Reply</button></span></li>`).join("")
+      <div class="tm-bub">${key==="team"||key==="admins"?(m.by===me?"":`<b class="chat-from">${esc(m.name||"")}</b>`):""}${quote(m.re)}${refCard(m.ref)}${tagCard(m.tag)}${m.text?`<div>${chatLink(m.text)}</div>`:""}</div>
+      <span class="hint">${fmtWhen(m.at)} · <button type="button" class="link" data-reply="${i}">↩ Reply</button>${feat("tagperson")?` · <button type="button" class="link" data-tagmsg="${i}">🏷 Tag</button>`:""}</span><div class="tag-host" hidden></div></li>`).join("")
       : `<li class="hint chat-empty">No messages yet. Say hello 👋</li>`}</ul>
     <form class="chat-compose" id="chat-form">
       <div id="chat-pending"></div>
@@ -5577,6 +5598,8 @@ function chatPage(key){
     const x1=document.getElementById("chat-x1"), x2=document.getElementById("chat-x2"); if(x1) x1.onclick=()=>{ chatReply=null; showPend(); }; if(x2) x2.onclick=()=>{ chatRef=null; showPend(); }; };
   if(chatReply && chatReply.chat!==id) chatReply=null; if(chatRef && chatRef.chat!==id) chatRef=null; showPend();
   app.querySelectorAll("[data-reply]").forEach(b=>b.onclick=()=>{ const m=msgs[+b.dataset.reply]; chatReply={chat:id, at:m.at, by:m.by, name:m.name, text:m.text||(m.ref?"🍰 "+m.ref.title:"")}; showPend(); ta.focus(); });
+  app.querySelectorAll("[data-tagmsg]").forEach(b=>b.onclick=()=>{ const m=msgs[+b.dataset.tagmsg]; if(!m) return;
+    tagBox(b.closest("li").querySelector(".tag-host"), {kind:"msg", from:m.by===me?myName():(m.name||""), where:chatName(key), text:String(m.text||(m.ref?"🍰 "+m.ref.title:"")).slice(0,1200), at:m.at||Date.now(), ...(m.ref&&m.ref.id?{rid:m.ref.id}:{})}); });
   const ce=document.getElementById("chat-earlier"); if(ce) ce.onclick=async()=>{ ce.disabled=true; ce.textContent="Loading…";
     try{ await loadEarlier(chatThreads(key)); chatPage(key); const L2=document.getElementById("chat-msgs"); if(L2 && L2.firstElementChild) L2.firstElementChild.scrollIntoView({block:"start"}); }
     catch(x){ ce.disabled=false; ce.textContent="⬆ Show earlier messages"; toast("Couldn't load them. Check your connection."); } };
@@ -8673,7 +8696,8 @@ function inboxPage(){
         <div class="fb-admin">
           ${feat("quickreply")?quickReplies(FB_QUICK):""}<textarea class="fb-reply-in" rows="2" maxlength="1000" placeholder="Reply (optional): ${esc((f.byName||"").split(" ")[0])} will see this" aria-label="Reply">${esc(f.reply||"")}</textarea>
           <div class="fb-row"><select class="fb-status" aria-label="Status">${Object.entries(FB_STATUS).map(([k,v])=>`<option value="${k}" ${k===(f.status||"new")?"selected":""}>${v}</option>`).join("")}</select>
-            <button type="button" class="btn solid" data-fbsave>Save</button><button type="button" class="btn" data-fbdel>Delete</button></div>
+            <button type="button" class="btn solid" data-fbsave>Save</button><button type="button" class="btn" data-fbdel>Delete</button>${feat("tagperson")?`<button type="button" class="btn" data-fbtag>🏷 Tag someone</button>`:""}</div>
+          <div class="tag-host" hidden></div>
         </div></li>`).join("")}</ul></div>`; }).join("")
       :`<div class="panel-a"><p class="hint mempty">No messages yet. When members send suggestions or comments, they appear here and you get a notification.</p></div>`}
   </section>`;
@@ -8682,6 +8706,7 @@ function inboxPage(){
     li.querySelector("[data-fbsave]").onclick=async e=>{ e.target.disabled=true;
       try{ await db.collection("feedback").doc(f.id).update({reply:li.querySelector(".fb-reply-in").value.trim(), status:li.querySelector(".fb-status").value, updated:Date.now()}); toast("Saved"); document.activeElement.blur(); route(); }
       catch(x){ e.target.disabled=false; toast("Couldn't save. Check your connection."); } };
+    const tb=li.querySelector("[data-fbtag]"); if(tb) tb.onclick=()=>tagBox(li.querySelector(".tag-host"), {kind:"feedback", label:FB_KINDS[f.kind]||"Message", from:f.byName||"a member", title:f.recipeTitle||"", text:String(f.text||"").slice(0,1200), reply:String(li.querySelector(".fb-reply-in").value.trim()||f.reply||"").slice(0,500), at:f.created||Date.now(), ...(f.recipeId?{rid:f.recipeId}:{})});
     li.querySelector("[data-fbdel]").onclick=e=>{ const box=li.querySelector(".fb-row");
       box.innerHTML=`<span class="hint">Delete this message?</span><button type="button" class="btn warn" data-yes>Delete</button><button type="button" class="btn" data-no>Cancel</button>`;
       box.querySelector("[data-no]").onclick=inboxPage;
