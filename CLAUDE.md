@@ -28,24 +28,19 @@ Family cookbook web app for Shulem Schlesinger (admin). Live at https://shulem16
 and suggested changes, `editOf` = recipe id) · `photos/{id}` (base64 JPEG `img` + `thumb`, status).
 Admin = whoever owns `names/shulem schlesinger`. Notifications: ntfy.sh topic in `NTFY_TOPIC`.
 
-## Releasing a change — only every 3 hours (owner's rule, after GitHub suspended his account)
-NEVER push to `main` yourself. `main` publishes the site, deploys the rules and runs data changes; to keep GitHub
-activity low, releases are at least 3 hours apart: the owner's scheduled tasks "Publish Gitty's Kitchen updates" (every hour at :57)
-and "Publish Gitty's Kitchen updates (half past)" (every hour at :27) check every half hour; if nothing was released in the last
-3 hours they run the tests and fast-forward `main` to `next`, otherwise they wait until 3 hours have passed since the last release.
-HOLD WHILE WORKING (owner's rule): while you're in the middle of a piece of work and other updates are already waiting on
-`next`, put a hold on releases so they go out together with your work instead of it having to wait 3 more hours: commit a file
-`.release-hold` whose first line says what you're working on, and push it to `next`. When you push the finished work, delete
-`.release-hold` in that same commit. (Tag pushes are blocked from Claude's sessions, so the hold is a file.) If nothing is
-waiting on `next`, no hold is needed. The publishing tasks wait while the hold is under 3 hours old and ignore an older one.
+## Releasing a change (owner's rule, changed 2026-12-29: no scheduled publishing tasks, no waiting period)
+`main` publishes the site, deploys the rules and runs data changes. There are no publishing tasks any more: when the work is
+finished and ALL tests pass, Claude puts it online right away itself.
 1. Work on branch `next` (create it from `origin/main` if it doesn't exist). Edit `index.html`, with a new `UPDATES` entry and
 `feat()` switch for the update. 2. Bump `WEB_VERSION` in index.html, `"web"` in version.json and `CACHE` in sw.js together.
-3. `node tests/run-all.js` must pass. 4. Commit and push to `next` only — one push per finished piece of work, not per step.
-5. Tell the owner it goes live within half an hour (or 3 hours after the last release), then waits for his approval in Inboxes → App & web updates.
-Keep GitHub activity low: don't trigger workflow runs yourself (no rules-test dispatches, no empty "nudge" commits, no
-polling of runs). The publishing task runs the rules test on `next` once, only when firestore.rules changed, before publishing.
-Test rule changes locally as far as you can, and say in the commit message that the rules changed. If the owner explicitly asks for something to go live right away, ask him to
-confirm that he wants to skip the time slots before pushing to `main`.
+3. `node tests/run-all.js` must pass (run it in the background; 10–20 minutes). If firestore.rules changed, run the rules test once
+(`gh workflow run rules-test.yml --ref next`) and read its result before going on.
+4. Push once: `git push origin next` and `git push origin next:main` (fast-forward only, never force). Check the "pages build and
+deployment" run once, then tell the owner it's live and that it waits for his approval in Inboxes → App & web updates.
+Working on several changes? Keep them on `next` and push to `main` once at the end, so they go out together. If the owner asked to see
+something before it goes online, wait for his yes.
+Keep GitHub activity low (GitHub once suspended his account): one push per finished piece of work, no empty "nudge" commits, no
+polling of runs. Say in the commit message when the rules changed.
 The APK only needs rebuilding for native changes; its signing key is NOT in this repo (the owner has it
 in Gittys-Kitchen-backup.zip). Never commit keys or the Firebase service account.
 
