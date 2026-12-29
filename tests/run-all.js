@@ -945,10 +945,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     // App & web updates: every update is the owner's first; everyone else gets it once he approves it
     await A.goto(F + '#c-bread'); await A.waitForTimeout(300); await V.goto(F + '#c-bread'); await V.waitForTimeout(300);
     ok('a new update is on for the owner straight away, but not for anyone else', (await A.locator('.tab-search').count()) === 1 && (await V.locator('.tab-search').count()) === 0);
-    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*148 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 148));
+    ok('App & web updates is in the Inboxes, with how many are waiting', /App & web updates[\s\S]*149 to approve/.test(await A.evaluate(() => { openMenu(); const x = document.querySelector('.mgroup[data-mg=inboxes]').textContent; closeMenu(); return x; })) && await A.evaluate(() => pendingCount() >= 149));
     await A.evaluate(() => { try { localStorage.removeItem('gk-updtab'); } catch (e) {} }); await A.goto(F + '#updates'); await A.waitForTimeout(400);
     const upTxt = await A.locator('#app').innerText();
-    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 148, upTxt.slice(0, 300));
+    ok('it has two tabs, To approve and Approved, opening on To approve', (await A.locator('[data-updtab]').count()) === 3 && /To approve/.test(upTxt) && /Search bar under the categories/.test(upTxt) && (await A.locator('#set-upds [data-set=no]').count()) === 149, upTxt.slice(0, 300));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200);
     ok('…Approved lists what everyone has already', /Not kosher inbox/.test(await A.locator('#set-upds').innerText()) && (await A.locator('#set-upds [data-set=no]').count()) === 0);
     await V.goto(F + '#updates'); await V.waitForTimeout(300);
@@ -959,7 +959,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
     ok('Approve first asks who gets it: admins only, admins and employees, or everyone', /Who gets it\?/.test(updPickTxt) && /Admins only/.test(updPickTxt) && /Admins and employees/.test(updPickTxt) && /Everyone/.test(updPickTxt) && /Cancel/.test(updPickTxt), updPickTxt);
     await A.locator('#set-upds [data-upd=tabsearch][data-set=all]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
-    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /147/.test(await A.locator('[data-updtab=wait] .count').innerText()));
+    ok('approving an update moves it to Approved and gives it to everyone', (await V.locator('.tab-search').count()) === 1 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0 && /148/.test(await A.locator('[data-updtab=wait] .count').innerText()));
     await A.click('[data-updtab=done]'); await A.waitForTimeout(200); await A.locator('#set-upds [data-upd=tabsearch][data-set=wait]').click(); await A.waitForTimeout(800);
     await V.goto(F + '#c-bread'); await V.waitForTimeout(400);
     ok('…and taking it back moves it to To approve and takes it away again', (await V.locator('.tab-search').count()) === 0 && (await A.locator('#set-upds [data-upd=tabsearch]').count()) === 0);
@@ -1903,6 +1903,20 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('PASS', name
         return {ok1, wrong, slow, unknown, down, wrongCode, mine: mine && {uid: mine.uid === me, email: mine.email === auth.currentUser.email}, off, slowMsg: errText({code: 'gk/slow'})}; });
       await A.unroute('https://signin.test/**');
       ok('sign-in by name/number/phone asks the private server (right → email, wrong → “wrong”, not set up or unreachable → the old way), and the app adds its own entry', r.ok1 && r.ok1.email === 'gitty@example.com' && r.wrong && r.wrong.wrong && r.slow && r.slow.slow && r.unknown === null && r.down === null && r.wrongCode === 'gk/nameorpw' && r.mine && r.mine.uid && r.mine.email && r.off === null && /Too many tries/.test(r.slowMsg), r); }
+    // ptrtop: pull down reloads only from a resting top, not while gliding up, not inside a scrolled box, not after scrolling first
+    { await A.goto(F + '#'); await A.waitForTimeout(300);
+      const r = await A.evaluate(async () => { const wait = ms => new Promise(z => setTimeout(z, ms)); const ind = document.querySelector('.ptr');
+        const T = (type, y, el) => { const t = new Touch({identifier: 1, target: el || document.body, clientX: 50, clientY: y}); (el || document.body).dispatchEvent(new TouchEvent(type, {touches: type === 'touchend' ? [] : [t], changedTouches: [t], bubbles: true})); };
+        const pull = async (ys, el) => { ind.classList.remove('ready'); T('touchstart', ys[0], el); for (const y of ys.slice(1)) T('touchmove', y, el); await wait(30); return ind.classList.contains('ready'); };
+        document.body.style.minHeight = '3000px'; window.scrollTo(0, 0); await wait(600);
+        const fromTop = await pull([100, 200, 300]);
+        window.scrollTo(0, 800); await wait(100); window.scrollTo(0, 0); await wait(50); const gliding = await pull([100, 200, 300]);
+        await wait(600); const box = document.createElement('div'); box.style.cssText = 'height:100px;overflow:auto'; box.innerHTML = '<div style="height:1000px">x</div>'; document.getElementById('app').prepend(box); box.scrollTop = 200; await wait(50);
+        const inBox = await pull([100, 200, 300], box.firstChild); box.remove();
+        const upFirst = await pull([300, 280, 400, 520]);
+        const short = await pull([100, 150]);
+        ind.classList.remove('ready'); document.body.style.minHeight = ''; return {fromTop, gliding, inBox, upFirst, short}; });
+      ok('pull down reloads only from a resting top – not while still gliding up, inside a scrolled box, after scrolling first, or on a short pull', r.fromTop && !r.gliding && !r.inBox && !r.upFirst && !r.short, r); }
     // spellfix: only a spelling fix keeps a recipe where it is
     { const r = await A.evaluate(() => { const base = {t: 'Chocolate Cake', n: 'Bake well', s: [[1, '', ['2 cups flour', '1 cup sugar']], [0, '', ['Mix the flour and sugar.']]], rv: 'release'};
         const w = (ch) => Object.assign(JSON.parse(JSON.stringify(base)), ch);

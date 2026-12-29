@@ -1540,7 +1540,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.62";
+const WEB_VERSION = "5.63";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1641,6 +1641,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["ptrtop","5.63","2026-12-28","Pull down to reload only from the very top","Pulling down reloads the page only when it's already all the way up and resting there. Scrolling up quickly and arriving at the top, pulling inside a list or box that's scrolled, or a short pull no longer reloads – you pull down a little further, on purpose, from the top.", false],
   ["signinserver","5.62","2026-12-28","Private sign-in with name, number or phone","Signing in with a name, member number or phone number now goes through Gitty's Kitchen's own small server, which checks the password privately – so nobody can copy the locked emails and guess passwords at home. Everyone signs in exactly as before. Works once the server is set up on Cloudflare; until then, and if it's ever unreachable, the old way is used. (The old public locks are removed later, with a separate step you approve.)", false],
   ["restore","5.61","2026-12-28","Put a backup back","Settings → Full backup → “Put a backup back” (owner only): choose a backup file and see what's different from now. By default only what's missing comes back – recipes deleted since or in the recycle bin, and other deleted things; you can also tick recipes that changed to turn them back. A backup of how things are now must be saved first, nothing in the cookbook now is deleted, and anything that can't be put back is listed with the reason.", false],
   ["edmove","5.60","2026-12-28","Move a recipe to another inbox while editing","On the Edit recipe page, admins now see which inbox the recipe is in, with “⇄ Move to another inbox…” – the same as the Move button in the inboxes: choose where, write why, and it's kept in Activity. It can move a recipe back from For approval or Ready to release, but never up into them (that's what the approval steps are for). What you've typed in the editor stays.", false],
@@ -10427,14 +10428,23 @@ window.addEventListener("hashchange",route);
   const ind = document.createElement("div"); ind.className="ptr"; ind.setAttribute("aria-hidden","true");
   ind.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
   document.body.appendChild(ind);
-  const LIMIT=90, TRIGGER=70; let startY=null, dist=0, busy=false;
+  // ptrtop: reload only when the page was already all the way up and resting there (not still gliding up from a fast
+  // scroll), the finger starts on something that isn't scrolled itself, and the pull is long and only downwards.
+  const LIMIT=()=>feat("ptrtop")?120:90, TRIGGER=()=>feat("ptrtop")?100:70; let startY=null, dist=0, busy=false, topSince=window.scrollY<=0?Date.now():0, wentUp=false;
+  addEventListener("scroll", ()=>{ if(window.scrollY<=0){ if(!topSince) topSince=Date.now(); } else topSince=0; }, {passive:true});
+  const innerScrolled = t => { for(let el=t; el && el!==document.body && el!==document.documentElement; el=el.parentElement){
+    const cs=getComputedStyle(el); if(/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight>el.clientHeight+2 && el.scrollTop>0) return true; } return false; };
   const blocked = t => busy || document.querySelector(".editor, .lightbox, #scan-status .spin") || (t && t.closest && t.closest("textarea, input, select, .tabs, .menu"));
-  const show = d => { const p=Math.min(d,LIMIT); ind.style.transform=`translate(-50%, ${p-50}px) rotate(${p*3}deg)`; ind.style.opacity=Math.min(1,p/TRIGGER); ind.classList.toggle("ready", d>=TRIGGER); };
+  const show = d => { const p=Math.min(d,LIMIT()); ind.style.transform=`translate(-50%, ${p-50}px) rotate(${p*3}deg)`; ind.style.opacity=Math.min(1,p/TRIGGER()); ind.classList.toggle("ready", d>=TRIGGER()); };
   const reset = () => { ind.style.transition="transform .2s, opacity .2s"; ind.style.transform="translate(-50%,-50px)"; ind.style.opacity=0; setTimeout(()=>ind.style.transition="",220); };
-  addEventListener("touchstart", e=>{ if(e.touches.length!==1 || window.scrollY>0 || blocked(e.target)) { startY=null; return; } startY=e.touches[0].clientY; dist=0; }, {passive:true});
-  addEventListener("touchmove", e=>{ if(startY===null) return; dist=(e.touches[0].clientY-startY)*0.55; if(dist<=0 || window.scrollY>0){ dist=0; show(0); return; } show(dist); }, {passive:true});
+  addEventListener("touchstart", e=>{ if(e.touches.length!==1 || window.scrollY>0 || blocked(e.target)) { startY=null; return; }
+    if(feat("ptrtop") && (!topSince || Date.now()-topSince<400 || innerScrolled(e.target))){ startY=null; return; }   // still gliding up, or inside a scrolled box
+    startY=e.touches[0].clientY; dist=0; wentUp=false; }, {passive:true});
+  addEventListener("touchmove", e=>{ if(startY===null) return; const d=(e.touches[0].clientY-startY)*0.55;
+    if(feat("ptrtop") && d < -4) wentUp=true;   // the finger went up first: that's scrolling, not a pull
+    dist = wentUp ? 0 : d; if(dist<=0 || window.scrollY>0){ dist=0; show(0); return; } show(dist); }, {passive:true});
   addEventListener("touchend", ()=>{ if(startY===null) return; startY=null;
-    if(dist>=TRIGGER && !blocked()){ busy=true; ind.classList.add("spinning"); ind.style.transform="translate(-50%, 24px)"; ind.style.opacity=1; setTimeout(()=>location.reload(), 350); }
+    if(dist>=TRIGGER() && !blocked()){ busy=true; ind.classList.add("spinning"); ind.style.transform="translate(-50%, 24px)"; ind.style.opacity=1; setTimeout(()=>location.reload(), 350); }
     else reset(); dist=0; }, {passive:true});
 })();
 
