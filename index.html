@@ -1510,7 +1510,7 @@ let PUB = {allow:{}, cats:{}};
 // Employees: each person has their own permissions (users/{uid}.perms). The everyday ones are on unless switched off;
 // the extras are off unless granted. Public members all share the Customer portal settings. Admins can do everything.
 const EXTRA_PERMS = [["editdirect","Edit recipes directly, without sending a request (not delete, move or make public)"],
-  ["del","Delete recipes (and the Duplicate recipes page)"],["moverec","Move recipes to another category, and OK move requests"],["rmcat","Remove categories (any recipes in them are moved to another category – never deleted)"],["mergecat","Combine two categories into one"],["pub","Make recipes public or team only, and OK go-public requests"],
+  ["del","Delete recipes (and the Duplicate recipes page)"],["moverec","Move recipes to another category, and OK move requests"],["rmcat","Remove categories (any recipes in them are moved to another category – never deleted)"],["mergecat","Combine two categories into one (and rename categories)"],["pub","Make recipes public or team only, and OK go-public requests"],
   ["cards","See the photo of the original handwritten card of a scanned recipe"],["holidays","Choose which holidays a recipe shows before (“Coming up” on the home page)"],["kosher","The Not kosher inbox"],["members","Approve or deny people who ask to join"],["activity","See Activity: who added, changed or moved what"],["portal","Customer portal settings: what customers can see and do"],["proofread","Proofread recipes (the Need to proofread inbox)"],["review","Approve recipes and photos (the For approval inbox)"],["release","Release approved recipes, to the public or for the team only (the Ready to release inbox)"],["answer","Recipe requests: see them, answer them, and get a notice for new ones"],["inbox","Read and answer suggestions & comments"],["viewas","Log in as a customer, to see exactly what they see"],["ratings","Likes and dislikes: see them, and get a notice for each one"],["yoely","The Yoely inbox: put recipes in it and clear them (cleared, they go straight to For approval)"],["scanto","Choose the first inbox for a new recipe they scan or add: Need to proofread, Yoely or Not kosher"],["labels","Change recipes' labels: meal (and healthy snack or treat), dish type, dairy/meat/pareve and good for Pesach"]];
 const isExtra = k => EXTRA_PERMS.some(x=>x[0]===k);
 const EMP_EXTRA = ["del","moverec","pub","kosher","members","activity","portal"];
@@ -1540,7 +1540,7 @@ function newId(){ const a=new Uint8Array(12); try{crypto.getRandomValues(a)}catc
 const cacheProfile = () => { if(me&&profile) store("gk-cache",{uid:me,profile}); };
 
 /* ---------- updates ---------- */
-const WEB_VERSION = "5.63";
+const WEB_VERSION = "5.64";
 /* Admin notifications through the free ntfy app (subscribe to this topic on ntfy.sh). */
 const NTFY_TOPIC = "gittys-kitchen-53ab9854c3d2c29f";
 // plainadmin: the main channel's name is in the page, so its notices say only what's new and where
@@ -1641,6 +1641,7 @@ let RELEASE = {};             // meta/release: {approve, by, at, live}
 // employees and customers get it once he approves it in App settings → App & web updates (meta/features.on[key]).
 // [key, version, date, title, what it does, already approved (for updates that were live before this list)]
 const UPDATES = [
+  ["renamecat","5.64","2026-12-29","Rename a category","Open a category and tap “✏ Rename…” under its name – for example to change “01 Shakshuka” to “Shakshuka”. The recipes stay in it and keep their item numbers, and recipes listed there under “Also in” or waiting in the inboxes follow the new name. Admins can do it, and employees you've allowed to combine categories.", false],
   ["ptrtop","5.63","2026-12-28","Pull down to reload only from the very top","Pulling down reloads the page only when it's already all the way up and resting there. Scrolling up quickly and arriving at the top, pulling inside a list or box that's scrolled, or a short pull no longer reloads – you pull down a little further, on purpose, from the top.", false],
   ["signinserver","5.62","2026-12-28","Private sign-in with name, number or phone","Signing in with a name, member number or phone number now goes through Gitty's Kitchen's own small server, which checks the password privately – so nobody can copy the locked emails and guess passwords at home. Everyone signs in exactly as before. Works once the server is set up on Cloudflare; until then, and if it's ever unreachable, the old way is used. (The old public locks are removed later, with a separate step you approve.)", false],
   ["restore","5.61","2026-12-28","Put a backup back","Settings → Full backup → “Put a backup back” (owner only): choose a backup file and see what's different from now. By default only what's missing comes back – recipes deleted since or in the recycle bin, and other deleted things; you can also tick recipes that changed to turn them back. A backup of how things are now must be saved first, nothing in the cookbook now is deleted, and anything that can't be put back is listed with the reason.", false],
@@ -2893,9 +2894,10 @@ function category(c){
     ${!secs && list.length>1 ? sortBar("cat", SO_CAT, so) : ""}
     <div class="grid"${secs?" hidden":""}>${list.length && !secs ? sortList(list, so).map(card).join("") : `<div class="empty">No ${esc(c)} recipes yet.${offline?"":` <a class="link" href="#new-${slug(c).slice(2)}">Add the first one</a>`}</div>`}</div></section>`;
   const dc=document.getElementById("dl-cat"); if(dc) dc.onclick=()=>downloadBook([c], dc);
-  if(mayRmCat() || mayMergeCat()){ app.querySelector(".section-head").insertAdjacentHTML("afterend", `<div class="rmcat-row">${mayMergeCat()?`<button type="button" class="btn sm" id="mgcat-go">⇄ Combine with another category…</button> `:""}${mayRmCat()?`<button type="button" class="btn sm" id="rmcat-go">🗑 Remove this category…</button>`:""}</div>`);
+  if(mayRmCat() || mayMergeCat() || mayRenameCat()){ app.querySelector(".section-head").insertAdjacentHTML("afterend", `<div class="rmcat-row">${mayRenameCat() && !isPesach(c)?`<button type="button" class="btn sm" id="rncat-go">✏ Rename…</button> `:""}${mayMergeCat()?`<button type="button" class="btn sm" id="mgcat-go">⇄ Combine with another category…</button> `:""}${mayRmCat()?`<button type="button" class="btn sm" id="rmcat-go">🗑 Remove this category…</button>`:""}</div>`);
     const row=app.querySelector(".rmcat-row"), rb=document.getElementById("rmcat-go"), mb=document.getElementById("mgcat-go");
-    if(rb) rb.onclick=()=>rmCatBox(c, row); if(mb) mb.onclick=()=>rmCatBox(c, row, true); }
+    if(rb) rb.onclick=()=>rmCatBox(c, row); if(mb) mb.onclick=()=>rmCatBox(c, row, true);
+    const nb=document.getElementById("rncat-go"); if(nb) nb.onclick=()=>renameCatBox(c, row); }
   const mw = myWaiting().filter(x=>x.c===c || (Array.isArray(x.also) && x.also.includes(c)));
   if(mw.length) app.querySelector("section.wrap").insertAdjacentHTML("beforeend", waitBlock(mw, "Your recipes, not published yet"));
   wireSort(()=>category(c));
@@ -5112,6 +5114,44 @@ function wireNewCat(sel){
 // again brings it back. Its item-number digits stay reserved (an item number belongs to one recipe for good).
 const mayRmCat = () => feat("rmcat") && (isAdmin() || may("rmcat")) && recipesOnline && !offline && db;
 const mayMergeCat = () => feat("rmcat") && (isAdmin() || may("mergecat")) && recipesOnline && !offline && db;
+// renamecat: rename a category (admins, and employees allowed to combine categories). The recipes stay in it and keep
+// their item numbers (the category keeps its code digits); “Also in” lists and recipes waiting in the inboxes follow.
+// A name that's already a category is refused – use Combine for that.
+const mayRenameCat = () => feat("renamecat") && (isAdmin() || may("mergecat")) && recipesOnline && !offline && db;
+function renameCatBox(c, host){
+  host.innerHTML=`<form class="panel-a rmcat-box" id="rncat-form"><h3>Rename “${esc(c)}”</h3>
+    <div class="field"><label for="rncat-name">New name</label><input id="rncat-name" maxlength="40" value="${esc(c)}" autocomplete="off"></div>
+    <p class="hint">The recipes stay in it and keep their item numbers.</p><p class="err" id="rncat-err" role="alert" hidden></p>
+    <div class="ed-actions"><button class="primary" type="submit">Rename</button><button class="btn" type="button" id="rncat-no">Cancel</button></div></form>`;
+  const F=host.querySelector("form"), inp=host.querySelector("#rncat-name"), err=host.querySelector("#rncat-err"), fail=m=>{ err.textContent=m; err.hidden=false; inp.focus(); };
+  host.querySelector("#rncat-no").onclick=()=>route();
+  inp.focus(); inp.select();
+  F.onsubmit=async e=>{ e.preventDefault(); err.hidden=true;
+    const to=inp.value.trim().replace(/\s+/g," ").replace(/[\/]/g,"");
+    if(to.length<2) return fail("Type a name (at least 2 letters).");
+    if(to===c) return fail("That's the same name.");
+    if(catDigits(to)) return fail(CATNUM_MSG);
+    const clash=[...new Set([...CATS, ...ORDER])].find(x=>x!==c && x.toLowerCase()===to.toLowerCase());
+    if(clash) return fail(`There's already a category called “${clash}”. To put them together, use “Combine with another category”.`);
+    const b=F.querySelector(".primary"); b.disabled=true; b.textContent="Renaming…";
+    try{
+      const map=JSON.parse(JSON.stringify(CODEMAP)); map.cats=map.cats||{}; map.secs=map.secs||{};
+      if(map.cats[c]!==undefined){ if(map.cats[to]===undefined) map.cats[to]=map.cats[c]; delete map.cats[c]; }
+      if(map.secs[c]!==undefined){ if(map.secs[to]===undefined) map.secs[to]=map.secs[c]; delete map.secs[c]; }
+      map.added=[...new Set([...(map.added||[]).filter(x=>x!==c), to])];
+      map.removed=[...new Set([...(map.removed||[]).filter(x=>x!==to), c])];   // an old built-in name doesn't come back empty
+      await db.collection("meta").doc("codes").set(map); CODEMAP=map; store("gk-codemap", CODEMAP);
+      let n=0, bad=0;
+      for(const r of RAW_RECIPES.filter(r=>r.c===c || (Array.isArray(r.also) && r.also.includes(c)))){
+        const up={updated:Date.now()}; if(r.c===c) up.c=to;
+        if(Array.isArray(r.also) && r.also.includes(c)) up.also=[...new Set(r.also.map(x=>x===c?to:x))].filter(x=>x!==(up.c||r.c));
+        try{ await db.collection("recipes").doc(r.id).update(up); Object.assign(r, up); n++; }catch(x){ bad++; } }
+      try{ const q=await db.collection("submissions").where("c","==",c).get(); for(const d of q.docs) await db.collection("submissions").doc(d.id).update({c:to}).catch(()=>bad++); }catch(x){}
+      setRecipes(RAW_RECIPES); location.hash=slug(to);
+      toast(bad ? `Renamed to “${to}” – ${bad} ${bad===1?"recipe":"recipes"} couldn't be changed; try again` : `Renamed to “${to}”${n?` (${n} ${n===1?"recipe":"recipes"})`:""}`);
+    }catch(x){ b.disabled=false; b.textContent="Rename"; fail("Couldn't rename – check your connection and try again. Nothing was deleted."); }
+  };
+}
 function rmCatBox(c, host, merge){
   const all=RAW_RECIPES.filter(r=>r.c===c || (Array.isArray(r.also) && r.also.includes(c))), main=all.filter(r=>r.c===c), extra=all.filter(r=>r.c!==c);
   const opts=[...new Set([...CATS, ...ORDER])].filter(x=>x!==c).sort(byName);
